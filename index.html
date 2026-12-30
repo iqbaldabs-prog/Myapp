@@ -1,0 +1,2640 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Video Content Generator AI</title>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <script src="https://unpkg.com/react@18/umd/react.development.js" crossorigin></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js" crossorigin></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <style>
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+        @keyframes pulse-subtle {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.55; }
+        }
+        .animate-pulse-subtle { animation: pulse-subtle 2s cubic-bezier(0.4, 0, 0.6, 1) infinite; }
+    </style>
+</head>
+<body class="font-sans antialiased min-h-screen selection:bg-indigo-500 selection:text-white transition-colors duration-300">
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useRef } = React;
+
+        // Kamus multibahasa (Indonesia & Inggris) untuk antarmuka & pesan status
+        const TRANSLATIONS = {
+            id: {
+                appTitle: "Video Content Generator AI",
+                appSubtitle: "Analisis audio ucapan akurat (Speech-First) & studio thumbnail berkarakter",
+                tabStudio: "Generator Studio",
+                tabSettings: "Pengaturan & Arsitektur",
+                langTooltip: "Ganti bahasa antarmuka & output metadata AI",
+                darkModeTooltip: "Ubah tema terang/gelap",
+                step1Title: "1. Unggah Video & Sumber Audio Referensi",
+                step1Desc: "MP4, WebM, atau MOV (Maks. 200MB). Sistem mengekstrak audio ucapan + 8 frame kunci.",
+                dropzoneTitle: "Seret & lepas video di sini",
+                dropzoneSub: "atau klik untuk memilih file dari perangkat",
+                selectVideoBtn: "Pilih Video",
+                fileName: "Nama File",
+                fileSize: "Ukuran",
+                durationRes: "Durasi & Resolusi",
+                seconds: "detik",
+                changeVideo: "Ganti Video",
+                deleteVideo: "Hapus",
+                audioStatusLabel: "Status Audio Referensi",
+                audioReady: "Siap Diekstrak",
+                audioExtracting: "Mengekstrak audio ucapan...",
+                audioDetected: "Audio terdeteksi",
+                audioSilent: "Hening / Tidak ada sinyal suara jelas",
+                audioUnsupported: "Codec audio tidak dapat didekode browser",
+                audioTruncatedNote: "9 menit pertama diekstrak (8kHz mono) agar akurat & cepat.",
+                audioSourceManual: "Menggunakan Transkrip/Subtitle Manual",
+                audioSourceAuto: "Sumber Utama: Audio Asli Video",
+                extractedFramesTitle: "8 Frame Kunci Visual (Klik untuk referensi thumbnail)",
+                step2Title: "2. Konteks, Subtitle Opsional & Analisis",
+                platformLabel: "Target Platform",
+                extraContextLabel: "Konteks Tambahan / Ejaan Nama / Kata Kunci (Opsional)",
+                extraContextPlaceholder: "Contoh: Nama brand 'Kopi Nusantara', bahas lensa 35mm, target pemula...",
+                optionalTranscriptLabel: "Unggah Subtitle / Transkrip Referensi (Opsional: .srt, .vtt, .txt)",
+                uploadSubtitleBtn: "Unggah .SRT / .VTT / .TXT",
+                clearSubtitleBtn: "Hapus File",
+                subtitleLoadedHint: "File referensi dimuat! Metadata akan dikunci ke teks ini.",
+                analyzeBtn: "ANALISIS AUDIO + VISUAL & BUAT KONTEN",
+                analyzingBtn: "Memproses Audio & Video...",
+                progressExtractFrames: "Mengekstrak 8 frame visual representatif dari timeline...",
+                progressExtractAudio: "Mengekstrak & menormalkan trek audio ucapan video...",
+                progressTranscribe: "Mentranskripsi seluruh ucapan audio kata demi kata...",
+                progressAnalyze: "Menyusun metadata akurat berdasarkan transkrip audio + visual...",
+                progressThumb: "Merender AI Thumbnail sesuai topik ucapan & gaya pilihan...",
+                progressRegenMeta: "Menyinkronkan ulang metadata berdasarkan transkrip yang diedit...",
+                resultsHeader: "Hasil Analisis & Studio Konten",
+                subTabMetadata: "Metadata & SEO",
+                subTabTranscript: "Transkrip Audio",
+                subTabThumbnail: "AI Thumbnail",
+                subTabExport: "Ekspor Paket",
+                emptyTitle: "Siap Menganalisis Audio & Visual Video",
+                emptyDesc: "Unggah video di panel kiri lalu klik 'Analisis Audio + Visual & Buat Konten'. Sistem akan mendengarkan ucapan pada audio terlebih dahulu agar judul, hook, bab waktu, deskripsi, dan SEO benar-benar sesuai isi pembicaraan.",
+                badgeAudioSynced: "Sinkron Audio Ucapan",
+                badgeManualSynced: "Sinkron Transkrip Referensi",
+                badgeVisualOnly: "Mode Visual Saja (Tanpa Ucapan)",
+                groundingTitle: "Fakta & Poin Ucapan yang Menjadi Dasar Metadata",
+                summaryTitle: "Ringkasan Isi Ucapan & Visual",
+                toneLabel: "Tone",
+                subjectLabel: "Subjek",
+                audienceLabel: "Target Audiens",
+                hookTitle: "Hook Pembuka (Disarikan dari Ucapan Video)",
+                copyBtn: "Salin",
+                chaptersTitle: "Bab Video Otomatis (Klik waktu untuk cek di video)",
+                copyChapters: "Salin Timestamps",
+                titlesHeader: "5 Pilihan Judul Strategis (Sesuai Isi Audio)",
+                titlesSub: "Pilih judul utama",
+                mainBadge: "Utama",
+                selectBadge: "Pilih",
+                descHeader: "Deskripsi Video Teroptimasi (Berbasis Audio)",
+                copyDesc: "Salin Deskripsi",
+                hashtagsHeader: "Hashtag Rekomendasi",
+                copyHashtags: "Salin Hashtag",
+                seoTagsHeader: "Tag SEO (Siap Tempel di YouTube Studio)",
+                copySeoTags: "Salin Tag SEO",
+                transcriptHeader: "Transkrip Audio Referensi (Sumber Kebenaran Utama)",
+                transcriptSub: "Klik timestamp untuk memutar bagian video terkait, atau koreksi ejaan lalu sinkronkan ulang metadata.",
+                detectedLangLabel: "Bahasa Audio",
+                audioModeLabel: "Jenis Audio",
+                confidenceLabel: "Akurasi Dengar",
+                modeSpeech: "Ucapan / Narasi Jelas",
+                modeVoiceoverMusic: "Ucapan + Musik Latar",
+                modeMusicOnly: "Musik Saja (Tanpa Ucapan)",
+                modeSilent: "Hening / Tanpa Audio",
+                spokenEntitiesLabel: "Nama, Brand, Angka & Istilah yang Diucapkan",
+                keyQuotesLabel: "Kutipan Kalimat Penting dari Audio",
+                editTranscriptLabel: "Teks Transkrip Lengkap (Dapat diedit manual)",
+                editTranscriptHint: "Format baris disarankan: [00:05] kalimat yang diucapkan...",
+                resyncMetaBtn: "Sinkronkan Ulang Metadata dari Transkrip",
+                resyncingBtn: "Menyinkronkan Metadata...",
+                retranscribeBtn: "Transkrip Ulang Audio",
+                retranscribingBtn: "Mentranskripsi...",
+                copyTranscriptBtn: "Salin Transkrip",
+                downloadTxtTranscriptBtn: "Unduh .TXT",
+                downloadSrtTranscriptBtn: "Unduh .SRT",
+                thumbStudioTitle: "Studio Thumbnail Berkarakter",
+                thumbStyleLabel: "Pilih Karakter & Gaya Visual Thumbnail",
+                thumbRefFrameLabel: "Referensi Adegan Video",
+                useFrameRef: "Gunakan Frame Video",
+                noFrameRef: "Konsep Bebas (Tanpa Frame)",
+                thumbPromptLabel: "Prompt Detail Visual Thumbnail (Diselaraskan dengan Topik Audio)",
+                thumbOverlayLabel: "Teks Headline Thumbnail (Sesuai Poin Ucapan)",
+                thumbOverlayPlaceholder: "Misal: RAHASIA TERBONGKAR!",
+                thumbOverlayPos: "Posisi Teks",
+                thumbOverlayTheme: "Gaya Warna Teks",
+                posBottom: "Bawah",
+                posTop: "Atas",
+                posCenter: "Tengah",
+                regenThumbBtn: "Generate Ulang Thumbnail",
+                renderingThumb: "Merender Karakter Thumbnail...",
+                downloadThumbBtn: "Unduh PNG (Dengan Teks)",
+                exportIntroTitle: "Ekspor & Salin Paket Konten Lengkap",
+                exportIntroDesc: "Unduh metadata yang sudah sinkron audio, transkrip (.txt / .srt), data JSON, dan thumbnail siap unggah.",
+                copyAllTitle: "Salin Semua Metadata",
+                copyAllDesc: "Salin judul utama, hook, deskripsi lengkap, bab waktu, dan hashtag ke clipboard.",
+                downloadTxtTitle: "Unduh Dokumen TXT",
+                downloadTxtDesc: "Simpan metadata lengkap beserta transkrip audio dalam file teks rapi (.txt).",
+                downloadSrtTitle: "Unduh Subtitle SRT",
+                downloadSrtDesc: "Ekspor transkrip audio dengan timestamp ke format subtitle standar (.srt).",
+                downloadJsonTitle: "Unduh Data JSON",
+                downloadJsonDesc: "Ekspor struktur analisis audio, transkrip, dan metadata lengkap (.json).",
+                downloadPngTitle: "Unduh Thumbnail PNG",
+                downloadPngDesc: "Simpan gambar thumbnail resolusi tinggi lengkap dengan teks overlay.",
+                toastCopied: "berhasil disalin ke clipboard!",
+                toastCopyFail: "Gagal menyalin",
+                toastDownloaded: "berhasil diunduh!",
+                toastInvalidFile: "Format file tidak didukung. Unggah file video (MP4, WebM, MOV).",
+                toastInvalidSub: "Format file tidak didukung. Gunakan .srt, .vtt, atau .txt.",
+                toastFileTooLarge: "Ukuran file terlalu besar (maksimal 200MB).",
+                toastVideoLoaded: "Video berhasil dimuat! Siap ekstraksi audio & visual.",
+                toastSubtitleLoaded: "File transkrip/subtitle referensi berhasil dimuat!",
+                toastUploadFirst: "Silakan unggah video terlebih dahulu.",
+                toastAudioDecodeFail: "Browser gagal mendekode audio video ini. Gunakan file .srt/.txt atau lanjut mode visual.",
+                toastAudioSilentNote: "Tidak terdeteksi suara ucapan jelas. Metadata memakai konteks visual.",
+                toastTranscribeFallback: "Transkripsi audio gagal terhubung, beralih ke analisis visual.",
+                toastSuccessAll: "Analisis audio ucapan & visual selesai! Metadata tersinkronisasi.",
+                toastResyncSuccess: "Metadata berhasil disinkronkan ulang dari transkrip!",
+                toastRetranscribeSuccess: "Transkripsi audio berhasil diperbarui!",
+                toastFallback: "Koneksi AI terkendala, menampilkan hasil mode cadangan.",
+                toastThumbSuccess: "Thumbnail berkarakter berhasil dibuat!",
+                toastTitleSelected: "Judul utama diperbarui!",
+                toastSeeked: "Melompat ke detik",
+                settingsTitle: "Arsitektur Speech-First Multimodal",
+                settingsDesc: "Aplikasi ini dirancang agar metadata tidak lagi menebak dari gambar saja, melainkan mendengarkan dan mengunci fakta langsung dari audio ucapan pada video referensi.",
+                footerText: "Video Content Generator AI © 2026. Speech-First Audio + Gemini Multimodal & Flash Image."
+            },
+            en: {
+                appTitle: "Video Content Generator AI",
+                appSubtitle: "Accurate speech-first audio analysis & signature thumbnail studio",
+                tabStudio: "Generator Studio",
+                tabSettings: "Settings & Architecture",
+                langTooltip: "Switch UI & AI metadata output language",
+                darkModeTooltip: "Toggle light/dark theme",
+                step1Title: "1. Upload Video & Reference Audio",
+                step1Desc: "MP4, WebM, or MOV (Max 200MB). Extracts spoken audio + 8 key visual frames.",
+                dropzoneTitle: "Drag & drop your video here",
+                dropzoneSub: "or click to browse from your device",
+                selectVideoBtn: "Select Video",
+                fileName: "File Name",
+                fileSize: "Size",
+                durationRes: "Duration & Resolution",
+                seconds: "sec",
+                changeVideo: "Replace Video",
+                deleteVideo: "Remove",
+                audioStatusLabel: "Reference Audio Status",
+                audioReady: "Ready to Extract",
+                audioExtracting: "Extracting spoken audio...",
+                audioDetected: "Audio detected",
+                audioSilent: "Silent / No clear voice signal",
+                audioUnsupported: "Audio codec not decodable by browser",
+                audioTruncatedNote: "First 9 min extracted (8kHz mono) for speed & reliability.",
+                audioSourceManual: "Using Manual Transcript/Subtitle",
+                audioSourceAuto: "Primary Source: Original Video Audio",
+                extractedFramesTitle: "8 Visual Key Frames (Click for thumbnail reference)",
+                step2Title: "2. Context, Optional Subtitles & Analysis",
+                platformLabel: "Target Platform",
+                extraContextLabel: "Additional Context / Brand Spelling / Keywords (Optional)",
+                extraContextPlaceholder: "e.g., Brand name 'Acme Labs', 35mm lens review, beginner guide...",
+                optionalTranscriptLabel: "Upload Reference Subtitle / Transcript (Optional: .srt, .vtt, .txt)",
+                uploadSubtitleBtn: "Upload .SRT / .VTT / .TXT",
+                clearSubtitleBtn: "Remove File",
+                subtitleLoadedHint: "Reference file loaded! Metadata will be grounded to this text.",
+                analyzeBtn: "ANALYZE AUDIO + VISUAL & GENERATE ALL",
+                analyzingBtn: "Processing Audio & Video...",
+                progressExtractFrames: "Extracting 8 representative visual frames from timeline...",
+                progressExtractAudio: "Extracting & normalizing spoken audio track...",
+                progressTranscribe: "Transcribing every spoken word with timestamps...",
+                progressAnalyze: "Generating metadata grounded in spoken transcript + visuals...",
+                progressThumb: "Rendering signature AI Thumbnail matching spoken topic...",
+                progressRegenMeta: "Re-syncing metadata from your edited transcript...",
+                resultsHeader: "Analysis Results & Content Studio",
+                subTabMetadata: "Metadata & SEO",
+                subTabTranscript: "Audio Transcript",
+                subTabThumbnail: "AI Thumbnail",
+                subTabExport: "Export Package",
+                emptyTitle: "Ready to Analyze Audio & Visuals",
+                emptyDesc: "Upload a video on the left and click 'Analyze Audio + Visual & Generate All'. The AI listens to the spoken audio first so titles, hooks, chapters, descriptions, and SEO truly match what is said.",
+                badgeAudioSynced: "Synced to Spoken Audio",
+                badgeManualSynced: "Synced to Reference Transcript",
+                badgeVisualOnly: "Visual-Only Mode (No Speech)",
+                groundingTitle: "Spoken Facts & Points Grounding This Metadata",
+                summaryTitle: "Spoken & Visual Content Summary",
+                toneLabel: "Tone",
+                subjectLabel: "Subjects",
+                audienceLabel: "Target Audience",
+                hookTitle: "Opening Hook (Derived from Spoken Audio)",
+                copyBtn: "Copy",
+                chaptersTitle: "Auto Video Chapters (Click timestamp to preview)",
+                copyChapters: "Copy Timestamps",
+                titlesHeader: "5 Strategic Title Options (Audio-Matched)",
+                titlesSub: "Select primary title",
+                mainBadge: "Primary",
+                selectBadge: "Select",
+                descHeader: "SEO-Optimized Video Description (Audio-Grounded)",
+                copyDesc: "Copy Description",
+                hashtagsHeader: "Recommended Hashtags",
+                copyHashtags: "Copy Hashtags",
+                seoTagsHeader: "SEO Tags (Ready for YouTube Studio)",
+                copySeoTags: "Copy SEO Tags",
+                transcriptHeader: "Reference Audio Transcript (Primary Source of Truth)",
+                transcriptSub: "Click any timestamp to jump to that moment in the video, or fix wording and re-sync metadata.",
+                detectedLangLabel: "Spoken Language",
+                audioModeLabel: "Audio Type",
+                confidenceLabel: "Clarity",
+                modeSpeech: "Clear Speech / Narration",
+                modeVoiceoverMusic: "Speech + Background Music",
+                modeMusicOnly: "Music Only (No Speech)",
+                modeSilent: "Silent / No Audio",
+                spokenEntitiesLabel: "Names, Brands, Numbers & Key Terms Spoken",
+                keyQuotesLabel: "Key Verbatim Quotes from Audio",
+                editTranscriptLabel: "Full Transcript Text (Editable)",
+                editTranscriptHint: "Recommended format: [00:05] spoken sentence...",
+                resyncMetaBtn: "Re-sync Metadata from Transcript",
+                resyncingBtn: "Re-syncing Metadata...",
+                retranscribeBtn: "Re-transcribe Audio",
+                retranscribingBtn: "Transcribing...",
+                copyTranscriptBtn: "Copy Transcript",
+                downloadTxtTranscriptBtn: "Download .TXT",
+                downloadSrtTranscriptBtn: "Download .SRT",
+                thumbStudioTitle: "Signature Thumbnail Studio",
+                thumbStyleLabel: "Select Thumbnail Visual Character & Style",
+                thumbRefFrameLabel: "Video Scene Reference",
+                useFrameRef: "Use Selected Frame",
+                noFrameRef: "Pure Concept Art (No Frame)",
+                thumbPromptLabel: "Detailed Thumbnail Visual Prompt (Aligned with Spoken Topic)",
+                thumbOverlayLabel: "Thumbnail Headline Overlay (Matches Spoken Core)",
+                thumbOverlayPlaceholder: "e.g., THE HIDDEN TRUTH!",
+                thumbOverlayPos: "Text Position",
+                thumbOverlayTheme: "Text Color Style",
+                posBottom: "Bottom",
+                posTop: "Top",
+                posCenter: "Center",
+                regenThumbBtn: "Regenerate Thumbnail",
+                renderingThumb: "Rendering Signature Thumbnail...",
+                downloadThumbBtn: "Download PNG (With Text)",
+                exportIntroTitle: "Export & Copy Complete Content Package",
+                exportIntroDesc: "Download audio-synced metadata, transcripts (.txt / .srt), JSON data, and ready-to-upload thumbnail.",
+                copyAllTitle: "Copy All Metadata",
+                copyAllDesc: "Copy primary title, hook, full description, chapters, and hashtags to clipboard.",
+                downloadTxtTitle: "Download TXT Document",
+                downloadTxtDesc: "Save complete metadata and spoken transcript in a neat text file (.txt).",
+                downloadSrtTitle: "Download SRT Subtitle",
+                downloadSrtDesc: "Export timestamped transcript in standard subtitle format (.srt).",
+                downloadJsonTitle: "Download JSON Data",
+                downloadJsonDesc: "Export complete audio analysis, transcript, and structured metadata (.json).",
+                downloadPngTitle: "Download PNG Thumbnail",
+                downloadPngDesc: "Save high-resolution thumbnail image including text overlay.",
+                toastCopied: "copied to clipboard!",
+                toastCopyFail: "Failed to copy",
+                toastDownloaded: "downloaded!",
+                toastInvalidFile: "Unsupported format. Please upload a video file (MP4, WebM, MOV).",
+                toastInvalidSub: "Unsupported format. Please use .srt, .vtt, or .txt.",
+                toastFileTooLarge: "File size too large (maximum 200MB).",
+                toastVideoLoaded: "Video loaded! Ready for audio & visual extraction.",
+                toastSubtitleLoaded: "Reference transcript/subtitle file loaded!",
+                toastUploadFirst: "Please upload a video first.",
+                toastAudioDecodeFail: "Browser could not decode this video's audio. Upload .srt/.txt or continue in visual mode.",
+                toastAudioSilentNote: "No clear speech detected. Metadata will rely on visual context.",
+                toastTranscribeFallback: "Audio transcription failed; falling back to visual analysis.",
+                toastSuccessAll: "Audio + visual analysis complete! Metadata synced.",
+                toastResyncSuccess: "Metadata re-synced from your transcript!",
+                toastRetranscribeSuccess: "Audio transcript updated!",
+                toastFallback: "AI connection issue; showing smart fallback results.",
+                toastThumbSuccess: "Signature thumbnail generated!",
+                toastTitleSelected: "Primary title updated!",
+                toastSeeked: "Jumped to",
+                settingsTitle: "Speech-First Multimodal Architecture",
+                settingsDesc: "This app no longer guesses metadata from screenshots alone—it listens to and grounds every title, chapter, description, and tag directly in the spoken audio of your reference video.",
+                footerText: "Video Content Generator AI © 2026. Speech-First Audio + Gemini Multimodal & Flash Image."
+            }
+        };
+
+        const THUMBNAIL_STYLES = [
+            {
+                id: 'viral_creator',
+                nameId: 'Creator Viral (High-CTR)',
+                nameEn: 'Viral Creator (High-CTR)',
+                descId: 'Kontras tajam, pencahayaan studio dramatis, warna hidup & ekspresif',
+                descEn: 'Crisp subject separation, dramatic studio rim light, vivid expressive colors',
+                promptModifier: 'Ultra-high-CTR modern YouTube creator aesthetic, crisp subject separation with subtle glowing rim light, rich saturated colors, expressive dynamic composition, razor-sharp focus, professional studio lighting, 8k resolution'
+            },
+            {
+                id: 'cinematic_film',
+                nameId: 'Sinematik Drama',
+                nameEn: 'Cinematic Drama',
+                descId: 'Nuansa poster film layar lebar, teal & orange grading, depth of field',
+                descEn: 'Movie poster atmosphere, teal & orange color grading, shallow depth of field',
+                promptModifier: 'Cinematic film poster aesthetic, anamorphic lens flare, moody teal and warm amber color grading, dramatic chiaroscuro lighting, shallow depth of field, atmospheric haze, IMAX 70mm look'
+            },
+            {
+                id: 'stylized_3d',
+                nameId: '3D Karakter Stylized',
+                nameEn: '3D Stylized Character',
+                descId: 'Gaya animasi 3D modern ekspresif, tekstur lembut, pencahayaan global',
+                descEn: 'Expressive modern 3D animation style, tactile textures, global illumination',
+                promptModifier: 'High-end stylized 3D animated feature film aesthetic, Pixar and DreamWorks inspired expressive character rendering, soft global illumination, vibrant subsurface scattering, playful dynamic camera angle, octane render'
+            },
+            {
+                id: 'anime_keyvisual',
+                nameId: 'Ilustrasi Anime Modern',
+                nameEn: 'Modern Anime Key Visual',
+                descId: 'Gaya seni anime sinematik, langit dramatis, detail cahaya memukau',
+                descEn: 'Cinematic anime key visual art, dramatic skies, luminous light details',
+                promptModifier: 'Breathtaking modern cinematic anime key visual illustration, Makoto Shinkai inspired luminous lighting, crisp cel-shaded highlights, rich painterly background details, emotional and vibrant atmosphere'
+            },
+            {
+                id: 'cyber_neon',
+                nameId: 'Cyberpunk & Tech Neon',
+                nameEn: 'Cyberpunk & Tech Neon',
+                descId: 'Aksen neon cyan & magenta futuristik, latar gelap berteknologi tinggi',
+                descEn: 'Futuristic cyan & magenta neon accents, sleek dark high-tech backdrop',
+                promptModifier: 'Sleek futuristic tech and cyberpunk neon aesthetic, glowing electric cyan and magenta rim lights, dark glossy studio backdrop, subtle holographic UI particles, high-contrast modern hardware showcase look'
+            },
+            {
+                id: 'editorial_minimal',
+                nameId: 'Editorial Majalah Clean',
+                nameEn: 'Clean Magazine Editorial',
+                descId: 'Komposisi bersih ala sampul majalah modern, ruang negatif elegan',
+                descEn: 'Clean modern magazine cover composition, elegant negative space',
+                promptModifier: 'Refined modern magazine cover editorial photography, clean intentional negative space for typography, warm natural studio key light, architectural minimalism, high-fashion color harmony'
+            }
+        ];
+
+        const OVERLAY_THEMES = [
+            { id: 'impact_yellow', name: 'Yellow Impact', bg: 'rgba(15, 23, 42, 0.85)', text: '#facc15', border: '#facc15' },
+            { id: 'bold_red', name: 'Crimson Punch', bg: 'rgba(220, 38, 38, 0.92)', text: '#ffffff', border: '#fecaca' },
+            { id: 'neon_cyan', name: 'Cyber Cyan', bg: 'rgba(9, 13, 22, 0.88)', text: '#22d3ee', border: '#22d3ee' },
+            { id: 'clean_glass', name: 'Clean Glass', bg: 'rgba(0, 0, 0, 0.72)', text: '#ffffff', border: 'rgba(255,255,255,0.35)' }
+        ];
+
+        // Util: format detik ke MM:SS atau HH:MM:SS
+        function formatTimestamp(seconds) {
+            const safe = Math.max(0, Math.floor(Number(seconds) || 0));
+            const hrs = Math.floor(safe / 3600);
+            const mins = Math.floor((safe % 3600) / 60);
+            const secs = safe % 60;
+            if (hrs > 0) {
+                return `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+            }
+            return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+        }
+
+        // Util: ubah MM:SS / HH:MM:SS ke detik
+        function parseTimestampToSeconds(ts) {
+            if (!ts) return 0;
+            const cleaned = String(ts).replace(/[\[\]]/g, '').trim();
+            const parts = cleaned.split(':').map(n => parseFloat(n) || 0);
+            if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
+            if (parts.length === 2) return parts[0] * 60 + parts[1];
+            return parts[0] || 0;
+        }
+
+        // Util: format detik ke format waktu SRT (HH:MM:SS,mmm)
+        function formatSrtTime(seconds) {
+            const safe = Math.max(0, Number(seconds) || 0);
+            const hrs = Math.floor(safe / 3600);
+            const mins = Math.floor((safe % 3600) / 60);
+            const secs = Math.floor(safe % 60);
+            const ms = Math.floor((safe - Math.floor(safe)) * 1000);
+            return `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')},${String(ms).padStart(3, '0')}`;
+        }
+
+        // Util: JSON parse aman jika respons mengandung fence markdown
+        function safeJsonParse(rawText) {
+            if (!rawText) throw new Error('Empty AI text response');
+            let cleaned = rawText.trim();
+            if (cleaned.startsWith('```')) {
+                cleaned = cleaned.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim();
+            }
+            return JSON.parse(cleaned);
+        }
+
+        // Util: konversi ArrayBuffer ke Base64 tanpa overflow call stack
+        function arrayBufferToBase64(buffer) {
+            const bytes = new Uint8Array(buffer);
+            const chunkSize = 8192;
+            let binary = '';
+            for (let i = 0; i < bytes.length; i += chunkSize) {
+                const sub = bytes.subarray(i, i + chunkSize);
+                binary += String.fromCharCode.apply(null, sub);
+            }
+            return btoa(binary);
+        }
+
+        // Util: encode Float32Array PCM mono ke WAV 16-bit PCM ArrayBuffer
+        function encodeMonoWavBuffer(samples, sampleRate) {
+            const dataLength = samples.length * 2;
+            const buffer = new ArrayBuffer(44 + dataLength);
+            const view = new DataView(buffer);
+
+            const writeStr = (offset, str) => {
+                for (let i = 0; i < str.length; i++) {
+                    view.setUint8(offset + i, str.charCodeAt(i));
+                }
+            };
+
+            writeStr(0, 'RIFF');
+            view.setUint32(4, 36 + dataLength, true);
+            writeStr(8, 'WAVE');
+            writeStr(12, 'fmt ');
+            view.setUint32(16, 16, true); // PCM chunk size
+            view.setUint16(20, 1, true);  // PCM format
+            view.setUint16(22, 1, true);  // Mono channel
+            view.setUint32(24, sampleRate, true);
+            view.setUint32(28, sampleRate * 2, true); // ByteRate = sampleRate * channels * bytesPerSample
+            view.setUint16(32, 2, true);  // BlockAlign
+            view.setUint16(34, 16, true); // BitsPerSample
+            writeStr(36, 'data');
+            view.setUint32(40, dataLength, true);
+
+            let offset = 44;
+            for (let i = 0; i < samples.length; i++, offset += 2) {
+                const s = Math.max(-1, Math.min(1, samples[i]));
+                view.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7FFF, true);
+            }
+            return buffer;
+        }
+
+        // Util: ekstrak & normalisasi audio dari file video langsung di browser
+        async function extractAudioFromVideo(file, forceSampleRate = null) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (!AudioCtx) {
+                throw new Error('Web Audio API tidak didukung di browser ini.');
+            }
+            const audioCtx = new AudioCtx();
+            try {
+                const arrayBuffer = await file.arrayBuffer();
+                const decodedBuffer = await audioCtx.decodeAudioData(arrayBuffer.slice(0));
+                const totalDuration = decodedBuffer.duration || 0;
+
+                if (totalDuration <= 0.1 || decodedBuffer.numberOfChannels === 0) {
+                    return { hasAudio: false, reason: 'no_track', duration: totalDuration };
+                }
+
+                // Skala sample rate adaptif agar ukuran payload audio selalu aman (< 12MB base64)
+                const maxDurationSec = 540; // Maks. 9 menit untuk inline audio akurat
+                const useDuration = Math.min(totalDuration, maxDurationSec);
+                const truncated = totalDuration > maxDurationSec;
+
+                let targetSampleRate = forceSampleRate;
+                if (!targetSampleRate) {
+                    if (useDuration <= 180) targetSampleRate = 16000;      // 3 mnt -> jernih maksimal
+                    else if (useDuration <= 300) targetSampleRate = 12000; // 5 mnt -> sangat jelas
+                    else targetSampleRate = 8000;                          // 9 mnt -> jernih kualitas suara
+                }
+
+                const targetLength = Math.max(1, Math.ceil(useDuration * targetSampleRate));
+                const offlineCtx = new OfflineAudioContext(1, targetLength, targetSampleRate);
+                const source = offlineCtx.createBufferSource();
+                source.buffer = decodedBuffer;
+                source.connect(offlineCtx.destination);
+                source.start(0, 0, useDuration);
+
+                const renderedBuffer = await offlineCtx.startRendering();
+                const rawSamples = renderedBuffer.getChannelData(0);
+
+                // Hitung RMS & puncak sinyal untuk deteksi hening serta normalisasi volume lembut
+                let sumSquares = 0;
+                let peak = 0;
+                const stride = Math.max(1, Math.floor(rawSamples.length / 60000));
+                let sampleCount = 0;
+                for (let i = 0; i < rawSamples.length; i += stride) {
+                    const v = rawSamples[i];
+                    sumSquares += v * v;
+                    const av = Math.abs(v);
+                    if (av > peak) peak = av;
+                    sampleCount++;
+                }
+                const rms = Math.sqrt(sumSquares / Math.max(1, sampleCount));
+
+                // Buat 36 bar waveform mini untuk pratinjau visual
+                const barCount = 36;
+                const blockSize = Math.max(1, Math.floor(rawSamples.length / barCount));
+                const rawBars = [];
+                let maxBar = 0.001;
+                for (let b = 0; b < barCount; b++) {
+                    const start = b * blockSize;
+                    const end = Math.min(rawSamples.length, start + blockSize);
+                    let sum = 0;
+                    const innerStep = Math.max(1, Math.floor((end - start) / 100));
+                    let cnt = 0;
+                    for (let j = start; j < end; j += innerStep) {
+                        sum += Math.abs(rawSamples[j]);
+                        cnt++;
+                    }
+                    const avg = sum / Math.max(1, cnt);
+                    rawBars.push(avg);
+                    if (avg > maxBar) maxBar = avg;
+                }
+                const waveformBars = rawBars.map(v => Math.max(12, Math.round((v / maxBar) * 100)));
+
+                if (rms < 0.0015 || peak < 0.008) {
+                    return {
+                        hasAudio: false,
+                        reason: 'silent',
+                        duration: totalDuration,
+                        waveformBars
+                    };
+                }
+
+                // Normalisasi volume rekaman pelan agar konsonan ucapan lebih terbaca oleh model
+                let processedSamples = rawSamples;
+                if (peak > 0.008 && peak < 0.65) {
+                    const gain = Math.min(5.0, 0.85 / peak);
+                    processedSamples = new Float32Array(rawSamples.length);
+                    for (let i = 0; i < rawSamples.length; i++) {
+                        processedSamples[i] = Math.max(-1, Math.min(1, rawSamples[i] * gain));
+                    }
+                }
+
+                const wavBuffer = encodeMonoWavBuffer(processedSamples, targetSampleRate);
+                const base64 = arrayBufferToBase64(wavBuffer);
+
+                return {
+                    hasAudio: true,
+                    base64,
+                    mimeType: 'audio/wav',
+                    sampleRate: targetSampleRate,
+                    sizeMB: (wavBuffer.byteLength / (1024 * 1024)).toFixed(2),
+                    duration: totalDuration,
+                    extractedDuration: Math.round(useDuration),
+                    truncated,
+                    waveformBars
+                };
+            } finally {
+                try { await audioCtx.close(); } catch (_) {}
+            }
+        }
+
+        // Util: parsing file .srt / .vtt / .txt referensi menjadi array segmen & teks timestamp
+        function parseSubtitleText(rawText, ext = 'txt') {
+            const normalized = rawText.replace(/\r\n/g, '\n').replace(/\r/g, '\n').trim();
+            if (!normalized) return { segments: [], formattedText: '' };
+
+            const isSub = ext === 'srt' || ext === 'vtt' || /-->/.test(normalized);
+            if (!isSub) {
+                const lines = normalized.split('\n').map(l => l.trim()).filter(Boolean);
+                const segments = lines.map(line => {
+                    const match = line.match(/^\[?(\d{1,2}:\d{2}(?::\d{2})?)\]?\s*[-:]?\s*(.+)$/);
+                    if (match) {
+                        return { start: match[1], end: '', text: match[2].trim() };
+                    }
+                    return { start: '00:00', end: '', text: line };
+                });
+                return {
+                    segments,
+                    formattedText: normalized
+                };
+            }
+
+            const blocks = normalized
+                .replace(/^WEBVTT.*$/im, '')
+                .replace(/^NOTE[\s\S]*?(?=\n\n|$)/gm, '')
+                .split(/\n{2,}/);
+
+            const segments = [];
+            let lastText = '';
+            for (const block of blocks) {
+                const lines = block.split('\n').map(l => l.trim()).filter(Boolean);
+                if (!lines.length) continue;
+                const timeLineIdx = lines.findIndex(l => l.includes('-->'));
+                if (timeLineIdx === -1) continue;
+                const [rawStart, rawEnd] = lines[timeLineIdx].split('-->').map(s => s.trim().split(' ')[0]);
+                const startSec = parseTimestampToSeconds(rawStart.replace(',', '.'));
+                const endSec = parseTimestampToSeconds(rawEnd.replace(',', '.'));
+                const text = lines.slice(timeLineIdx + 1)
+                    .join(' ')
+                    .replace(/<[^>]+>/g, '')
+                    .replace(/\s+/g, ' ')
+                    .trim();
+
+                if (text && text !== lastText) {
+                    segments.push({
+                        start: formatTimestamp(startSec),
+                        end: formatTimestamp(endSec),
+                        text
+                    });
+                    lastText = text;
+                }
+            }
+
+            const formattedText = segments.map(s => `[${s.start}] ${s.text}`).join('\n');
+            return { segments, formattedText };
+        }
+
+        // Util: ubah teks transkrip berformat [MM:SS] teks menjadi daftar segmen
+        function parseEditedTranscript(text) {
+            const lines = (text || '').split('\n').map(l => l.trim()).filter(Boolean);
+            const segments = [];
+            for (const line of lines) {
+                const match = line.match(/^\[?(\d{1,2}:\d{2}(?::\d{2})?)\]?\s*(?:[-–—:]\s*)?(.+)$/);
+                if (match) {
+                    segments.push({ start: match[1], end: '', text: match[2].trim() });
+                } else if (segments.length > 0) {
+                    segments[segments.length - 1].text += ' ' + line;
+                } else {
+                    segments.push({ start: '00:00', end: '', text: line });
+                }
+            }
+            return segments;
+        }
+
+        // Util: bangun isi file SRT standar dari segmen transkrip
+        function buildSrtContent(segments, fallbackDuration = 0) {
+            if (!segments || !segments.length) return '';
+            return segments.map((seg, i) => {
+                const startSec = parseTimestampToSeconds(seg.start);
+                let endSec = seg.end ? parseTimestampToSeconds(seg.end) : 0;
+                if (endSec <= startSec) {
+                    const nextStart = segments[i + 1] ? parseTimestampToSeconds(segments[i + 1].start) : (fallbackDuration || startSec + 4);
+                    endSec = Math.max(startSec + 1, Math.min(nextStart, startSec + 12));
+                }
+                return `${i + 1}\n${formatSrtTime(startSec)} --> ${formatSrtTime(endSec)}\n${seg.text}`;
+            }).join('\n\n') + '\n';
+        }
+
+        function App() {
+            const [lang, setLang] = useState('id');
+            const t = TRANSLATIONS[lang];
+
+            const [darkMode, setDarkMode] = useState(false);
+            const [videoFile, setVideoFile] = useState(null);
+            const [videoUrl, setVideoUrl] = useState(null);
+            const [videoMeta, setVideoMeta] = useState({ duration: 0, width: 0, height: 0, size: '', name: '' });
+            const [extractedFrames, setExtractedFrames] = useState([]);
+            const [selectedFrameIdx, setSelectedFrameIdx] = useState(0);
+
+            // Audio & Transcript States
+            const [audioInfo, setAudioInfo] = useState({
+                status: 'idle', // 'idle' | 'extracting' | 'ready' | 'silent' | 'unsupported'
+                sampleRate: 0,
+                sizeMB: '',
+                truncated: false,
+                waveformBars: [],
+                base64: null
+            });
+            const [manualSubtitle, setManualSubtitle] = useState(null); // { name, segments, formattedText }
+            const [transcriptData, setTranscriptData] = useState(null);
+            const [editableTranscript, setEditableTranscript] = useState('');
+            const [metadataSourceMode, setMetadataSourceMode] = useState('audio'); // 'audio' | 'manual' | 'visual'
+
+            // Context inputs
+            const [targetPlatform, setTargetPlatform] = useState('YouTube Video');
+            const [extraContext, setExtraContext] = useState('');
+
+            // Loading & UI tabs
+            const [isAnalyzing, setIsAnalyzing] = useState(false);
+            const [isResyncing, setIsResyncing] = useState(false);
+            const [isRetranscribing, setIsRetranscribing] = useState(false);
+            const [analysisProgress, setAnalysisProgress] = useState('');
+            const [activeTab, setActiveTab] = useState('generator');
+            const [activeSubTab, setActiveSubTab] = useState('metadata'); // 'metadata' | 'transcript' | 'thumbnail' | 'export'
+
+            // AI Generated Results
+            const [analysisResult, setAnalysisResult] = useState(null);
+            const [selectedTitleIdx, setSelectedTitleIdx] = useState(0);
+
+            // Thumbnail Studio States
+            const [thumbnailStyle, setThumbnailStyle] = useState('viral_creator');
+            const [useVideoFrameRef, setUseVideoFrameRef] = useState(true);
+            const [thumbnailPrompt, setThumbnailPrompt] = useState('');
+            const [thumbnailAspectRatio, setThumbnailAspectRatio] = useState('16:9');
+            const [thumbnailTextOverlay, setThumbnailTextOverlay] = useState('');
+            const [overlayPosition, setOverlayPosition] = useState('bottom');
+            const [overlayThemeId, setOverlayThemeId] = useState('impact_yellow');
+            const [thumbnailUrl, setThumbnailUrl] = useState(null);
+            const [isGeneratingThumb, setIsGeneratingThumb] = useState(false);
+
+            // Toast notification
+            const [toast, setToast] = useState(null);
+            const showToast = (message, type = 'success') => {
+                setToast({ message, type });
+                setTimeout(() => setToast(null), 4000);
+            };
+
+            const hiddenVideoRef = useRef(null);
+            const playerVideoRef = useRef(null);
+            const canvasRef = useRef(null);
+            const fileInputRef = useRef(null);
+            const subtitleInputRef = useRef(null);
+
+            // Cleanup object URL ketika komponen unmount / ganti video
+            useEffect(() => {
+                return () => {
+                    if (videoUrl) URL.revokeObjectURL(videoUrl);
+                };
+            }, [videoUrl]);
+
+            // Helper fetch dengan exponential backoff
+            const fetchWithBackoff = async (url, options, maxRetries = 3) => {
+                let delay = 1000;
+                for (let attempt = 0; attempt < maxRetries; attempt++) {
+                    try {
+                        const res = await fetch(url, options);
+                        if (res.ok) return res;
+                        if (res.status === 429 || res.status >= 500) {
+                            await new Promise(r => setTimeout(r, delay));
+                            delay *= 2;
+                            continue;
+                        }
+                        return res;
+                    } catch (err) {
+                        if (attempt === maxRetries - 1) throw err;
+                        await new Promise(r => setTimeout(r, delay));
+                        delay *= 2;
+                    }
+                }
+                throw new Error('Request failed after retries');
+            };
+
+            const copyToClipboard = (text, label) => {
+                if (!text) return;
+                const textArea = document.createElement("textarea");
+                textArea.value = text;
+                textArea.style.position = "fixed";
+                textArea.style.top = "0";
+                textArea.style.left = "0";
+                textArea.style.opacity = "0";
+                document.body.appendChild(textArea);
+                textArea.focus();
+                textArea.select();
+                try {
+                    const successful = document.execCommand('copy');
+                    if (successful) {
+                        showToast(`${label} ${t.toastCopied}`);
+                    } else if (navigator.clipboard && navigator.clipboard.writeText) {
+                        navigator.clipboard.writeText(text).then(() => {
+                            showToast(`${label} ${t.toastCopied}`);
+                        }).catch(() => {
+                            showToast(`${t.toastCopyFail} ${label}`, 'error');
+                        });
+                    } else {
+                        showToast(`${t.toastCopyFail} ${label}`, 'error');
+                    }
+                } catch (err) {
+                    showToast(`${t.toastCopyFail} ${label}`, 'error');
+                }
+                document.body.removeChild(textArea);
+            };
+
+            // Melompat ke timestamp spesifik pada video player
+            const seekVideoTo = (timestampStr) => {
+                const sec = parseTimestampToSeconds(timestampStr);
+                if (playerVideoRef.current) {
+                    playerVideoRef.current.currentTime = Math.min(sec, videoMeta.duration || sec);
+                    playerVideoRef.current.play().catch(() => {});
+                    showToast(`${t.toastSeeked} ${formatTimestamp(sec)}`, 'info');
+                }
+            };
+
+            const handleFileUpload = (file) => {
+                if (!file) return;
+                if (!file.type.startsWith('video/')) {
+                    showToast(t.toastInvalidFile, 'error');
+                    return;
+                }
+                if (file.size > 200 * 1024 * 1024) {
+                    showToast(t.toastFileTooLarge, 'error');
+                    return;
+                }
+
+                if (videoUrl) URL.revokeObjectURL(videoUrl);
+                const url = URL.createObjectURL(file);
+                setVideoFile(file);
+                setVideoUrl(url);
+                setVideoMeta({
+                    name: file.name,
+                    size: (file.size / (1024 * 1024)).toFixed(2) + ' MB',
+                    duration: 0,
+                    width: 0,
+                    height: 0
+                });
+                setExtractedFrames([]);
+                setSelectedFrameIdx(0);
+                setAudioInfo({ status: 'idle', sampleRate: 0, sizeMB: '', truncated: false, waveformBars: [], base64: null });
+                setTranscriptData(null);
+                setEditableTranscript('');
+                setAnalysisResult(null);
+                setThumbnailUrl(null);
+                showToast(t.toastVideoLoaded);
+            };
+
+            const handleSubtitleUpload = (file) => {
+                if (!file) return;
+                const ext = (file.name.split('.').pop() || '').toLowerCase();
+                if (!['srt', 'vtt', 'txt'].includes(ext)) {
+                    showToast(t.toastInvalidSub, 'error');
+                    return;
+                }
+                const reader = new FileReader();
+                reader.onload = () => {
+                    const parsed = parseSubtitleText(String(reader.result || ''), ext);
+                    setManualSubtitle({
+                        name: file.name,
+                        segments: parsed.segments,
+                        formattedText: parsed.formattedText
+                    });
+                    setEditableTranscript(parsed.formattedText);
+                    showToast(t.toastSubtitleLoaded);
+                };
+                reader.readAsText(file, 'utf-8');
+            };
+
+            const handleDrop = (e) => {
+                e.preventDefault();
+                if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+                    handleFileUpload(e.dataTransfer.files[0]);
+                }
+            };
+
+            const handleVideoLoaded = (e) => {
+                const vid = e.target;
+                const isVertical = vid.videoHeight > vid.videoWidth;
+                setThumbnailAspectRatio(isVertical ? '9:16' : '16:9');
+                if (isVertical) {
+                    setTargetPlatform('Shorts / Reels / TikTok');
+                }
+                setVideoMeta(prev => ({
+                    ...prev,
+                    duration: Math.round(vid.duration),
+                    width: vid.videoWidth,
+                    height: vid.videoHeight
+                }));
+            };
+
+            const resetAllVideo = () => {
+                if (videoUrl) URL.revokeObjectURL(videoUrl);
+                setVideoFile(null);
+                setVideoUrl(null);
+                setExtractedFrames([]);
+                setAudioInfo({ status: 'idle', sampleRate: 0, sizeMB: '', truncated: false, waveformBars: [], base64: null });
+                setTranscriptData(null);
+                setEditableTranscript('');
+                setAnalysisResult(null);
+                setThumbnailUrl(null);
+                if (fileInputRef.current) fileInputRef.current.value = '';
+            };
+
+            // Ekstraksi 8 frame visual merata di sepanjang durasi video dengan timeout pengaman
+            const extractFramesFromVideo = () => {
+                return new Promise((resolve) => {
+                    const vid = hiddenVideoRef.current;
+                    const canvas = canvasRef.current;
+                    if (!vid || !canvas) {
+                        resolve([]);
+                        return;
+                    }
+                    const ctx = canvas.getContext('2d');
+                    const duration = vid.duration || videoMeta.duration || 5;
+                    const ratios = [0.05, 0.16, 0.28, 0.41, 0.54, 0.67, 0.80, 0.92];
+                    const timestamps = ratios.map(r => Math.max(0.1, Math.min(duration * r, Math.max(0.2, duration - 0.15))));
+
+                    const frames = [];
+                    let idx = 0;
+                    let seekTimeout = null;
+
+                    const finish = () => {
+                        if (seekTimeout) clearTimeout(seekTimeout);
+                        vid.onseeked = null;
+                        resolve(frames);
+                    };
+
+                    const captureCurrent = () => {
+                        try {
+                            const maxDim = 576;
+                            const vw = vid.videoWidth || 640;
+                            const vh = vid.videoHeight || 360;
+                            const scale = Math.min(1, maxDim / Math.max(vw, vh));
+                            canvas.width = Math.round(vw * scale);
+                            canvas.height = Math.round(vh * scale);
+                            ctx.drawImage(vid, 0, 0, canvas.width, canvas.height);
+                            const dataUrl = canvas.toDataURL('image/jpeg', 0.78);
+                            frames.push({
+                                timestampSec: Math.round(vid.currentTime),
+                                timestampStr: formatTimestamp(vid.currentTime),
+                                base64: dataUrl.split(',')[1],
+                                dataUrl
+                            });
+                        } catch (_) {}
+                        idx++;
+                        captureNext();
+                    };
+
+                    const captureNext = () => {
+                        if (seekTimeout) clearTimeout(seekTimeout);
+                        if (idx >= timestamps.length) {
+                            finish();
+                            return;
+                        }
+                        seekTimeout = setTimeout(() => {
+                            captureCurrent();
+                        }, 2500);
+                        vid.currentTime = timestamps[idx];
+                    };
+
+                    vid.onseeked = captureCurrent;
+                    captureNext();
+                });
+            };
+
+            // LANGKAH 2: Transkripsi Audio Asli Kata demi Kata dengan Timestamp via Gemini Audio Multimodal
+            const transcribeAudioWithGemini = async (audioBase64, mimeType, durationSec, isRetry8k = false) => {
+                const apiKey = "";
+                const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+
+                const systemInstruction = `You are a precision verbatim Audio Speech-to-Text Transcription Analyst.
+Your ONLY job is to listen closely to the provided video audio track and transcribe every spoken word accurately in its ORIGINAL spoken language (including Indonesian, English, Javanese, colloquial slang, code-switching, numbers, brand names, product names, and proper nouns).
+
+STRICT RULES:
+1. Do NOT invent, assume, or paraphrase speech that is not actually audible.
+2. Keep the transcript strictly in the language spoken in the audio (do NOT translate it).
+3. Use accurate [MM:SS] timestamps inside the segments array, never exceeding total duration ${formatTimestamp(durationSec)}.
+4. Carefully detect whether the audio actually contains human speech ('speech'), speech with background music ('voiceover_music'), only music/sound effects ('music_only'), or silence ('silent').
+5. Extract 'spokenEntities' (exact names, brands, products, prices, locations, numbers, technical terms spoken aloud) and 'keyQuotes' (2-4 impactful verbatim sentences spoken).
+6. If creator context provides spelling hints for proper nouns, use those spellings when the phonetics match.`;
+
+                const userPrompt = `Transcribe this audio track accurately from start to finish.
+- File Name: "${videoMeta.name}"
+- Total Audio Duration: ${formatTimestamp(durationSec)} (${durationSec} seconds)
+- Spelling/Context Hints: ${extraContext.trim() || 'None provided'}
+
+Listen carefully to every spoken phrase (especially the opening hook, main points, numbers, brand/product names, and closing call-to-action). Return structured JSON.`;
+
+                const payload = {
+                    systemInstruction: { parts: [{ text: systemInstruction }] },
+                    contents: [
+                        {
+                            role: 'user',
+                            parts: [
+                                { text: userPrompt },
+                                {
+                                    inlineData: {
+                                        mimeType: mimeType || 'audio/wav',
+                                        data: audioBase64
+                                    }
+                                }
+                            ]
+                        }
+                    ],
+                    generationConfig: {
+                        temperature: 0.1,
+                        responseMimeType: 'application/json',
+                        responseSchema: {
+                            type: "OBJECT",
+                            properties: {
+                                detectedLanguage: { type: "STRING" },
+                                audioMode: { type: "STRING", enum: ["speech", "voiceover_music", "music_only", "silent"] },
+                                speechConfidence: { type: "STRING", enum: ["high", "medium", "low"] },
+                                segments: {
+                                    type: "ARRAY",
+                                    items: {
+                                        type: "OBJECT",
+                                        properties: {
+                                            start: { type: "STRING" },
+                                            end: { type: "STRING" },
+                                            text: { type: "STRING" }
+                                        },
+                                        required: ["start", "end", "text"]
+                                    }
+                                },
+                                fullTranscript: { type: "STRING" },
+                                audioSummary: { type: "STRING" },
+                                spokenEntities: {
+                                    type: "ARRAY",
+                                    items: { type: "STRING" }
+                                },
+                                keyQuotes: {
+                                    type: "ARRAY",
+                                    items: { type: "STRING" }
+                                }
+                            },
+                            required: [
+                                "detectedLanguage", "audioMode", "speechConfidence",
+                                "segments", "fullTranscript", "audioSummary",
+                                "spokenEntities", "keyQuotes"
+                            ]
+                        }
+                    }
+                };
+
+                const response = await fetchWithBackoff(apiUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                if (!response || !response.ok) {
+                    const errStatus = response?.status || 0;
+                    if (!isRetry8k && (errStatus === 400 || errStatus === 413) && videoFile) {
+                        const smallerAudio = await extractAudioFromVideo(videoFile, 8000);
+                        if (smallerAudio.hasAudio) {
+                            setAudioInfo(prev => ({
+                                ...prev,
+                                sampleRate: smallerAudio.sampleRate,
+                                sizeMB: smallerAudio.sizeMB,
+                                truncated: smallerAudio.truncated,
+                                base64: smallerAudio.base64
+                            }));
+                            return transcribeAudioWithGemini(smallerAudio.base64, smallerAudio.mimeType, smallerAudio.extractedDuration, true);
+                        }
+                    }
+                    throw new Error(`Audio transcription failed (HTTP ${errStatus})`);
+                }
+
+                const resultJson = await response.json();
+                const text = resultJson.candidates?.[0]?.content?.parts?.[0]?.text;
+                return safeJsonParse(text);
+            };
+
+            // LANGKAH 3: Pembuatan Metadata Terkunci (Grounded) ke Transkrip Ucapan + Visual Pendukung
+            const generateGroundedMetadata = async ({ transcriptObj, formattedTranscriptText, frames, sourceMode }) => {
+                const apiKey = "";
+                const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+
+                const outputLanguageName = lang === 'id'
+                    ? 'Bahasa Indonesia yang natural, akurat, dan menarik'
+                    : 'Natural, accurate, and engaging English';
+
+                const hasSpeech = sourceMode !== 'visual' && formattedTranscriptText && formattedTranscriptText.trim().length > 0;
+
+                const frameParts = (frames || []).map((f, index) => ([
+                    { text: `[Visual Support Frame #${index + 1} at ${f.timestampStr}]` },
+                    {
+                        inlineData: {
+                            mimeType: 'image/jpeg',
+                            data: f.base64
+                        }
+                    }
+                ])).flat();
+
+                const systemInstruction = `You are an elite Video Content Strategist and Factual SEO Metadata Editor.
+Your #1 rule is FACTUAL ACCURACY GROUNDED IN THE SPOKEN AUDIO TRANSCRIPT.
+
+TRUTH HIERARCHY:
+1. PRIMARY SOURCE OF TRUTH: The spoken audio transcript (exact words, topics, claims, names, brands, numbers, prices, steps, stories spoken in the video).
+2. SECONDARY CONTEXT: Creator extra context & target platform.
+3. SUPPORTING CONTEXT: Visual video frames (use ONLY to enrich visual setting, expressions, objects seen, and thumbnail composition—NEVER let a screenshot override or contradict what is spoken!).
+
+STRICT METADATA RULES:
+- Output ALL metadata text fields strictly in ${outputLanguageName}.
+- ONLY 'thumbnailPrompt' MUST be written in vivid, descriptive English for the image generator.
+- 'audioGroundingPoints': List 3–5 concrete facts/points directly taken from the spoken audio (or visual frames if silent) that prove why this metadata matches the video.
+- 'hookLine': Base it directly on the strongest spoken claim, question, reveal, or takeaway in the transcript—avoid generic filler like "Jangan di-skip!" or "Watch until the end!".
+- 'chapters': Align chapter timestamps strictly with the ACTUAL topic transitions inside the timestamped transcript (within 00:00 and ${formatTimestamp(videoMeta.duration)}).
+- 'titles': Generate 5 distinct, high-CTR titles that faithfully reflect the REAL topic, names, or solution spoken in the video. No misleading clickbait!
+- 'description': Summarize the actual points covered in the audio with clear details, takeaways, and natural CTA.
+- 'hashtags' & 'seoTags': Use real spoken keywords, brand names, topics, and search terms relevant to what was actually said—not lazy generic tags.
+- 'suggestedOverlayText': A punchy 2–4 word headline matching the core spoken message (in ${lang === 'id' ? 'Indonesian' : 'English'}).`;
+
+                const userPrompt = hasSpeech
+                    ? `Generate highly accurate, audio-grounded metadata for this video.
+
+=== VIDEO METADATA ===
+- File Name: "${videoMeta.name}"
+- Total Duration: ${videoMeta.duration} seconds (${formatTimestamp(videoMeta.duration)})
+- Resolution: ${videoMeta.width}x${videoMeta.height}
+- Target Platform: ${targetPlatform}
+- Creator Context: ${extraContext.trim() || 'None'}
+- Source Mode: ${sourceMode === 'manual' ? 'User-provided Reference Transcript' : 'Original Spoken Audio Transcript'}
+- Detected Spoken Language: ${transcriptObj?.detectedLanguage || 'Auto-detected'}
+
+=== PRIMARY SOURCE: VERBATIM SPOKEN TRANSCRIPT ===
+${formattedTranscriptText}
+
+=== KEY ENTITIES / TERMS SPOKEN ALOUD ===
+${transcriptObj?.spokenEntities?.length ? transcriptObj.spokenEntities.join(', ') : 'Extract from transcript above'}
+
+=== KEY VERBATIM QUOTES ===
+${transcriptObj?.keyQuotes?.length ? transcriptObj.keyQuotes.map(q => `- "${q}"`).join('\n') : 'Extract from transcript above'}
+
+=== VISUAL FRAMES (SUPPORTING REFERENCE) ===
+Use the attached frames only to confirm visual details, setting, appearance, and craft the thumbnailPrompt matching the spoken topic.`
+                    : `No audible speech was detected in this video. Analyze all attached visual frames accurately.
+
+=== VIDEO METADATA ===
+- File Name: "${videoMeta.name}"
+- Total Duration: ${videoMeta.duration} seconds (${formatTimestamp(videoMeta.duration)})
+- Resolution: ${videoMeta.width}x${videoMeta.height}
+- Target Platform: ${targetPlatform}
+- Creator Context: ${extraContext.trim() || 'Auto-detect from visual frames'}
+
+Generate accurate metadata grounded strictly in what is clearly visible across the video frames.`;
+
+                const payload = {
+                    systemInstruction: { parts: [{ text: systemInstruction }] },
+                    contents: [
+                        {
+                            role: 'user',
+                            parts: [{ text: userPrompt }, ...frameParts]
+                        }
+                    ],
+                    generationConfig: {
+                        temperature: 0.35,
+                        responseMimeType: 'application/json',
+                        responseSchema: {
+                            type: "OBJECT",
+                            properties: {
+                                audioGroundingPoints: {
+                                    type: "ARRAY",
+                                    items: { type: "STRING" }
+                                },
+                                summary: { type: "STRING" },
+                                subjects: { type: "STRING" },
+                                activities: { type: "STRING" },
+                                mood: { type: "STRING" },
+                                targetAudience: { type: "STRING" },
+                                hookLine: { type: "STRING" },
+                                chapters: {
+                                    type: "ARRAY",
+                                    items: {
+                                        type: "OBJECT",
+                                        properties: {
+                                            timestamp: { type: "STRING" },
+                                            title: { type: "STRING" }
+                                        },
+                                        required: ["timestamp", "title"]
+                                    }
+                                },
+                                titles: {
+                                    type: "ARRAY",
+                                    items: {
+                                        type: "OBJECT",
+                                        properties: {
+                                            text: { type: "STRING" },
+                                            angle: { type: "STRING" }
+                                        },
+                                        required: ["text", "angle"]
+                                    }
+                                },
+                                description: { type: "STRING" },
+                                hashtags: {
+                                    type: "ARRAY",
+                                    items: { type: "STRING" }
+                                },
+                                seoTags: {
+                                    type: "ARRAY",
+                                    items: { type: "STRING" }
+                                },
+                                thumbnailPrompt: { type: "STRING" },
+                                suggestedOverlayText: { type: "STRING" }
+                            },
+                            required: [
+                                "audioGroundingPoints", "summary", "subjects", "activities", "mood",
+                                "targetAudience", "hookLine", "chapters", "titles", "description",
+                                "hashtags", "seoTags", "thumbnailPrompt", "suggestedOverlayText"
+                            ]
+                        }
+                    }
+                };
+
+                const response = await fetchWithBackoff(apiUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                if (!response || !response.ok) {
+                    throw new Error('Failed to generate grounded metadata.');
+                }
+
+                const resultJson = await response.json();
+                const text = resultJson.candidates?.[0]?.content?.parts?.[0]?.text;
+                return safeJsonParse(text);
+            };
+
+            // Pipeline Utama: Visual Frames -> Ekstrak Audio -> Transkripsi -> Metadata Grounded -> Thumbnail
+            const handleAnalyzeAndGenerate = async () => {
+                if (!videoFile) {
+                    showToast(t.toastUploadFirst, 'error');
+                    return;
+                }
+
+                setIsAnalyzing(true);
+
+                try {
+                    // 1. Ekstrak 8 frame visual
+                    setAnalysisProgress(t.progressExtractFrames);
+                    const frames = await extractFramesFromVideo();
+                    setExtractedFrames(frames);
+                    const defaultFrameIdx = frames.length > 2 ? 2 : 0;
+                    setSelectedFrameIdx(defaultFrameIdx);
+
+                    let activeSourceMode = 'visual';
+                    let activeTranscriptObj = null;
+                    let activeFormattedTranscript = '';
+
+                    // 2. Cek apakah user mengunggah file subtitle/transkrip manual
+                    if (manualSubtitle && manualSubtitle.formattedText.trim()) {
+                        activeSourceMode = 'manual';
+                        activeFormattedTranscript = manualSubtitle.formattedText;
+                        activeTranscriptObj = {
+                            detectedLanguage: lang === 'id' ? 'Dari File Referensi' : 'From Reference File',
+                            audioMode: 'speech',
+                            speechConfidence: 'high',
+                            segments: manualSubtitle.segments,
+                            fullTranscript: manualSubtitle.segments.map(s => s.text).join(' '),
+                            audioSummary: '',
+                            spokenEntities: [],
+                            keyQuotes: []
+                        };
+                        setTranscriptData(activeTranscriptObj);
+                        setEditableTranscript(activeFormattedTranscript);
+                    } else {
+                        // Ekstrak audio dari file video di browser
+                        setAnalysisProgress(t.progressExtractAudio);
+                        setAudioInfo(prev => ({ ...prev, status: 'extracting' }));
+                        let extractedAudio = null;
+                        try {
+                            extractedAudio = await extractAudioFromVideo(videoFile);
+                        } catch (audioErr) {
+                            console.warn('Audio decode failed:', audioErr);
+                            setAudioInfo({ status: 'unsupported', sampleRate: 0, sizeMB: '', truncated: false, waveformBars: [], base64: null });
+                            showToast(t.toastAudioDecodeFail, 'info');
+                        }
+
+                        if (extractedAudio && extractedAudio.hasAudio) {
+                            setAudioInfo({
+                                status: 'ready',
+                                sampleRate: extractedAudio.sampleRate,
+                                sizeMB: extractedAudio.sizeMB,
+                                truncated: extractedAudio.truncated,
+                                waveformBars: extractedAudio.waveformBars,
+                                base64: extractedAudio.base64
+                            });
+
+                            // Transkripsi audio kata demi kata
+                            setAnalysisProgress(t.progressTranscribe);
+                            try {
+                                const tr = await transcribeAudioWithGemini(
+                                    extractedAudio.base64,
+                                    extractedAudio.mimeType,
+                                    extractedAudio.extractedDuration
+                                );
+                                activeTranscriptObj = tr;
+                                const hasUsableSpeech = (tr.audioMode === 'speech' || tr.audioMode === 'voiceover_music')
+                                    && ((tr.fullTranscript && tr.fullTranscript.trim().length > 5) || (tr.segments && tr.segments.length > 0));
+
+                                if (hasUsableSpeech) {
+                                    activeFormattedTranscript = (tr.segments && tr.segments.length > 0)
+                                        ? tr.segments.map(s => `[${s.start}] ${s.text}`).join('\n')
+                                        : tr.fullTranscript;
+                                    activeSourceMode = 'audio';
+                                } else {
+                                    activeFormattedTranscript = '';
+                                    activeSourceMode = 'visual';
+                                    showToast(t.toastAudioSilentNote, 'info');
+                                }
+                                setTranscriptData(tr);
+                                setEditableTranscript(activeFormattedTranscript);
+                            } catch (trErr) {
+                                console.warn('Transcription failed:', trErr);
+                                showToast(t.toastTranscribeFallback, 'info');
+                                activeSourceMode = 'visual';
+                            }
+                        } else if (extractedAudio && !extractedAudio.hasAudio) {
+                            setAudioInfo({
+                                status: 'silent',
+                                sampleRate: 0,
+                                sizeMB: '',
+                                truncated: false,
+                                waveformBars: extractedAudio.waveformBars || [],
+                                base64: null
+                            });
+                            showToast(t.toastAudioSilentNote, 'info');
+                        }
+                    }
+
+                    setMetadataSourceMode(activeSourceMode);
+
+                    // 3. Hasilkan Metadata Terkunci pada Transkrip + Visual Pendukung
+                    setAnalysisProgress(t.progressAnalyze);
+                    const parsedData = await generateGroundedMetadata({
+                        transcriptObj: activeTranscriptObj,
+                        formattedTranscriptText: activeFormattedTranscript,
+                        frames,
+                        sourceMode: activeSourceMode
+                    });
+
+                    setAnalysisResult(parsedData);
+                    setSelectedTitleIdx(0);
+                    setThumbnailPrompt(parsedData.thumbnailPrompt || '');
+                    setThumbnailTextOverlay(parsedData.suggestedOverlayText || '');
+
+                    // 4. Render Thumbnail Berkarakter sesuai topik audio & frame
+                    setAnalysisProgress(t.progressThumb);
+                    await generateAIThumbnail(
+                        parsedData.thumbnailPrompt,
+                        useVideoFrameRef ? (frames[defaultFrameIdx]?.dataUrl || frames[0]?.dataUrl) : null,
+                        thumbnailStyle
+                    );
+
+                    showToast(t.toastSuccessAll);
+                } catch (error) {
+                    console.error(error);
+                    showToast(t.toastFallback, 'error');
+                } finally {
+                    setIsAnalyzing(false);
+                    setAnalysisProgress('');
+                }
+            };
+
+            // Sinkronisasi ulang metadata SAJA dari transkrip yang diedit pengguna (cepat & hemat!)
+            const handleResyncFromTranscript = async () => {
+                if (!editableTranscript.trim()) return;
+                setIsResyncing(true);
+                setAnalysisProgress(t.progressRegenMeta);
+                try {
+                    const updatedSegments = parseEditedTranscript(editableTranscript);
+                    const updatedTranscriptObj = {
+                        ...(transcriptData || {}),
+                        detectedLanguage: transcriptData?.detectedLanguage || (lang === 'id' ? 'Diedit Manual' : 'Manually Edited'),
+                        audioMode: 'speech',
+                        segments: updatedSegments,
+                        fullTranscript: updatedSegments.map(s => s.text).join(' ')
+                    };
+                    setTranscriptData(updatedTranscriptObj);
+                    setMetadataSourceMode(manualSubtitle ? 'manual' : 'audio');
+
+                    const parsedData = await generateGroundedMetadata({
+                        transcriptObj: updatedTranscriptObj,
+                        formattedTranscriptText: editableTranscript,
+                        frames: extractedFrames,
+                        sourceMode: manualSubtitle ? 'manual' : 'audio'
+                    });
+
+                    setAnalysisResult(parsedData);
+                    setSelectedTitleIdx(0);
+                    setThumbnailPrompt(parsedData.thumbnailPrompt || '');
+                    setThumbnailTextOverlay(parsedData.suggestedOverlayText || '');
+                    setActiveSubTab('metadata');
+                    showToast(t.toastResyncSuccess);
+                } catch (err) {
+                    console.error(err);
+                    showToast(t.toastFallback, 'error');
+                } finally {
+                    setIsResyncing(false);
+                    setAnalysisProgress('');
+                }
+            };
+
+            // Transkripsi ulang audio saja jika user menambahkan ejaan konteks
+            const handleRetranscribeAudio = async () => {
+                if (!videoFile) return;
+                setIsRetranscribing(true);
+                try {
+                    let base64 = audioInfo.base64;
+                    let durationSec = Math.min(videoMeta.duration || 60, 540);
+                    if (!base64) {
+                        const extracted = await extractAudioFromVideo(videoFile);
+                        if (!extracted.hasAudio) {
+                            showToast(t.toastAudioSilentNote, 'info');
+                            setIsRetranscribing(false);
+                            return;
+                        }
+                        base64 = extracted.base64;
+                        durationSec = extracted.extractedDuration;
+                        setAudioInfo({
+                            status: 'ready',
+                            sampleRate: extracted.sampleRate,
+                            sizeMB: extracted.sizeMB,
+                            truncated: extracted.truncated,
+                            waveformBars: extracted.waveformBars,
+                            base64: extracted.base64
+                        });
+                    }
+                    const tr = await transcribeAudioWithGemini(base64, 'audio/wav', durationSec);
+                    const formatted = (tr.segments && tr.segments.length > 0)
+                        ? tr.segments.map(s => `[${s.start}] ${s.text}`).join('\n')
+                        : tr.fullTranscript;
+                    setTranscriptData(tr);
+                    setEditableTranscript(formatted);
+                    showToast(t.toastRetranscribeSuccess);
+                } catch (err) {
+                    console.error(err);
+                    showToast(t.toastTranscribeFallback, 'error');
+                } finally {
+                    setIsRetranscribing(false);
+                }
+            };
+
+            const generateAIThumbnail = async (promptOverride, refImageBase64, styleIdOverride) => {
+                setIsGeneratingThumb(true);
+                try {
+                    const activeStyleObj = THUMBNAIL_STYLES.find(s => s.id === (styleIdOverride || thumbnailStyle)) || THUMBNAIL_STYLES[0];
+                    const baseDesc = promptOverride || thumbnailPrompt || "Expressive main subject in sharp focus, captivating background, high visual appeal";
+
+                    const apiKey = "";
+                    const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-image:generateContent?key=${apiKey}`;
+
+                    const characterInstruction = `Create an iconic, high-impact, unforgettable thumbnail artwork with a distinct visual signature.
+Artistic Style & Character: ${activeStyleObj.promptModifier}.
+Scene & Subject Concept (reflecting the actual spoken video topic): ${baseDesc}.
+Composition Rules: Strong focal point, rule of thirds, expressive emotion/energy, rich visual storytelling, clean space for headline text, NO messy or garbled embedded text, NO watermarks.`;
+
+                    const parts = [{ text: characterInstruction }];
+
+                    if (refImageBase64) {
+                        const cleanBase64 = refImageBase64.includes(',') ? refImageBase64.split(',')[1] : refImageBase64;
+                        parts.push({
+                            inlineData: {
+                                mimeType: 'image/jpeg',
+                                data: cleanBase64
+                            }
+                        });
+                        parts[0].text = `Transform and reimagine the provided video reference frame into an extraordinary, stylized thumbnail with a strong signature character! Keep the recognizable core subject/pose from the reference image, but elevate the lighting, color grading, background depth, and artistic flair according to this style:\n${characterInstruction}`;
+                    }
+
+                    const payload = {
+                        contents: [{ role: 'user', parts }],
+                        generationConfig: {
+                            responseModalities: ['IMAGE'],
+                            imageConfig: { aspectRatio: thumbnailAspectRatio === '16:9' ? '16:9' : '9:16' }
+                        }
+                    };
+
+                    const response = await fetchWithBackoff(apiUrl, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+
+                    if (response && response.ok) {
+                        const resJson = await response.json();
+                        const part = resJson?.candidates?.[0]?.content?.parts?.find(p => p.inlineData);
+                        if (part) {
+                            const imgUrl = `data:${part.inlineData.mimeType};base64,${part.inlineData.data}`;
+                            setThumbnailUrl(imgUrl);
+                            showToast(t.toastThumbSuccess);
+                            setIsGeneratingThumb(false);
+                            return;
+                        }
+                    }
+                    throw new Error('Image generation failed');
+                } catch (err) {
+                    console.error(err);
+                    const fallbackFrame = extractedFrames[selectedFrameIdx]?.dataUrl || extractedFrames[0]?.dataUrl;
+                    if (fallbackFrame) {
+                        setThumbnailUrl(fallbackFrame);
+                        showToast(t.toastFallback, 'info');
+                    }
+                } finally {
+                    setIsGeneratingThumb(false);
+                }
+            };
+
+            const downloadThumbnailImage = () => {
+                if (!thumbnailUrl) return;
+                const img = new Image();
+                img.crossOrigin = "anonymous";
+                img.onload = () => {
+                    const canvas = document.createElement('canvas');
+                    canvas.width = img.width || 1280;
+                    canvas.height = img.height || 720;
+                    const ctx = canvas.getContext('2d');
+
+                    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+                    if (thumbnailTextOverlay && thumbnailTextOverlay.trim() !== '') {
+                        const theme = OVERLAY_THEMES.find(th => th.id === overlayThemeId) || OVERLAY_THEMES[0];
+                        const text = thumbnailTextOverlay.trim().toUpperCase();
+                        const fontSize = Math.round(canvas.width * (thumbnailAspectRatio === '16:9' ? 0.055 : 0.075));
+                        ctx.font = `900 ${fontSize}px Inter, system-ui, -apple-system, sans-serif`;
+                        ctx.textAlign = 'center';
+                        ctx.textBaseline = 'middle';
+
+                        const paddingX = fontSize * 0.75;
+                        const paddingY = fontSize * 0.45;
+                        const metrics = ctx.measureText(text);
+                        const boxWidth = Math.min(canvas.width * 0.9, metrics.width + paddingX * 2);
+                        const boxHeight = fontSize + paddingY * 2;
+                        const boxX = (canvas.width - boxWidth) / 2;
+
+                        let boxY = canvas.height - boxHeight - (canvas.height * 0.06);
+                        if (overlayPosition === 'top') {
+                            boxY = canvas.height * 0.06;
+                        } else if (overlayPosition === 'center') {
+                            boxY = (canvas.height - boxHeight) / 2;
+                        }
+
+                        const radius = 18;
+                        ctx.save();
+                        ctx.shadowColor = 'rgba(0, 0, 0, 0.55)';
+                        ctx.shadowBlur = 24;
+                        ctx.shadowOffsetY = 8;
+                        ctx.fillStyle = theme.bg;
+                        ctx.beginPath();
+                        ctx.roundRect(boxX, boxY, boxWidth, boxHeight, radius);
+                        ctx.fill();
+
+                        ctx.lineWidth = Math.max(3, Math.round(fontSize * 0.06));
+                        ctx.strokeStyle = theme.border;
+                        ctx.stroke();
+                        ctx.restore();
+
+                        ctx.fillStyle = theme.text;
+                        ctx.fillText(text, canvas.width / 2, boxY + boxHeight / 2, boxWidth - paddingX);
+                    }
+
+                    const finalDataUrl = canvas.toDataURL('image/png');
+                    const a = document.createElement('a');
+                    a.href = finalDataUrl;
+                    a.download = `thumbnail_${videoMeta.name.replace(/\.[^/.]+$/, "")}.png`;
+                    a.click();
+                    showToast(`PNG ${t.toastDownloaded}`);
+                };
+                img.src = thumbnailUrl;
+            };
+
+            const getFormattedChapters = () => {
+                if (!analysisResult?.chapters) return '';
+                return analysisResult.chapters.map(c => `${c.timestamp} - ${c.title}`).join('\n');
+            };
+
+            const downloadBlob = (content, filename, type, label) => {
+                const blob = new Blob([content], { type });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = filename;
+                a.click();
+                URL.revokeObjectURL(url);
+                showToast(`${label} ${t.toastDownloaded}`);
+            };
+
+            const downloadTextFile = () => {
+                if (!analysisResult) return;
+                const primaryTitle = analysisResult.titles[selectedTitleIdx]?.text || '';
+                const allTitles = analysisResult.titles.map((item, i) => `${i + 1}. [${item.angle}] ${item.text}`).join('\n');
+                const content = `=== VIDEO CONTENT METADATA (${lang.toUpperCase()}) ===\n` +
+                    `SOURCE MODE: ${metadataSourceMode.toUpperCase()}\n` +
+                    `PLATFORM: ${targetPlatform}\n\n` +
+                    `PRIMARY TITLE:\n${primaryTitle}\n\n` +
+                    `ALL TITLE OPTIONS:\n${allTitles}\n\n` +
+                    `OPENING HOOK:\n${analysisResult.hookLine}\n\n` +
+                    `GROUNDING POINTS (FROM AUDIO):\n${(analysisResult.audioGroundingPoints || []).map(p => `- ${p}`).join('\n')}\n\n` +
+                    `DESCRIPTION:\n${analysisResult.description}\n\n` +
+                    `CHAPTERS / TIMESTAMPS:\n${getFormattedChapters()}\n\n` +
+                    `HASHTAGS:\n${analysisResult.hashtags.join(' ')}\n\n` +
+                    `SEO TAGS:\n${analysisResult.seoTags.join(', ')}\n\n` +
+                    `SPOKEN TRANSCRIPT:\n${editableTranscript || '(No speech transcript)'}\n\n` +
+                    `THUMBNAIL VISUAL PROMPT:\n${thumbnailPrompt}`;
+                downloadBlob(content, `${videoMeta.name.replace(/\.[^/.]+$/, "")}_metadata_${lang}.txt`, 'text/plain;charset=utf-8', 'TXT');
+            };
+
+            const downloadTranscriptTxt = () => {
+                if (!editableTranscript.trim()) return;
+                downloadBlob(editableTranscript, `${videoMeta.name.replace(/\.[^/.]+$/, "")}_transcript.txt`, 'text/plain;charset=utf-8', 'Transcript TXT');
+            };
+
+            const downloadTranscriptSrt = () => {
+                const segs = parseEditedTranscript(editableTranscript);
+                if (!segs.length) return;
+                const srt = buildSrtContent(segs, videoMeta.duration);
+                downloadBlob(srt, `${videoMeta.name.replace(/\.[^/.]+$/, "")}.srt`, 'text/plain;charset=utf-8', 'SRT');
+            };
+
+            const downloadJsonFile = () => {
+                if (!analysisResult) return;
+                const data = {
+                    language: lang,
+                    platform: targetPlatform,
+                    sourceMode: metadataSourceMode,
+                    videoName: videoMeta.name,
+                    duration: videoMeta.duration,
+                    audioTranscript: {
+                        detectedLanguage: transcriptData?.detectedLanguage || null,
+                        audioMode: transcriptData?.audioMode || null,
+                        spokenEntities: transcriptData?.spokenEntities || [],
+                        keyQuotes: transcriptData?.keyQuotes || [],
+                        segments: parseEditedTranscript(editableTranscript),
+                        raw: editableTranscript
+                    },
+                    analysis: analysisResult,
+                    selectedTitle: analysisResult.titles[selectedTitleIdx],
+                    thumbnailConfig: {
+                        style: thumbnailStyle,
+                        aspectRatio: thumbnailAspectRatio,
+                        overlayText: thumbnailTextOverlay,
+                        prompt: thumbnailPrompt
+                    },
+                    createdAt: new Date().toISOString()
+                };
+                downloadBlob(JSON.stringify(data, null, 2), `${videoMeta.name.replace(/\.[^/.]+$/, "")}_data_${lang}.json`, 'application/json;charset=utf-8', 'JSON');
+            };
+
+            const getAudioModeLabel = (mode) => {
+                if (mode === 'speech') return t.modeSpeech;
+                if (mode === 'voiceover_music') return t.modeVoiceoverMusic;
+                if (mode === 'music_only') return t.modeMusicOnly;
+                return t.modeSilent;
+            };
+
+            const currentOverlayTheme = OVERLAY_THEMES.find(th => th.id === overlayThemeId) || OVERLAY_THEMES[0];
+            const parsedPreviewSegments = parseEditedTranscript(editableTranscript);
+
+            return (
+                <div className={`min-h-screen flex flex-col ${darkMode ? 'bg-slate-950 text-slate-100' : 'bg-slate-50 text-slate-800'}`}>
+                    <video
+                        ref={hiddenVideoRef}
+                        src={videoUrl}
+                        onLoadedMetadata={handleVideoLoaded}
+                        className="hidden"
+                        crossOrigin="anonymous"
+                        muted
+                    />
+                    <canvas ref={canvasRef} className="hidden" />
+
+                    {/* Toast Notification */}
+                    {toast && (
+                        <div className="fixed top-5 right-5 z-50 flex items-center gap-3 px-4 py-3 rounded-xl shadow-xl text-white text-xs sm:text-sm font-medium transition-all transform duration-300 bg-slate-900 border border-slate-700 max-w-sm">
+                            <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${toast.type === 'error' ? 'bg-rose-500' : toast.type === 'info' ? 'bg-amber-400' : 'bg-emerald-400'}`}></span>
+                            <span>{toast.message}</span>
+                        </div>
+                    )}
+
+                    {/* Top Navigation Header */}
+                    <header className={`border-b sticky top-0 z-40 shadow-xs transition-colors duration-300 ${darkMode ? 'bg-slate-900/95 backdrop-blur-md border-slate-800' : 'bg-white/95 backdrop-blur-md border-slate-200'}`}>
+                        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex flex-wrap items-center justify-between gap-3">
+                            <div className="flex items-center gap-3">
+                                <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-indigo-600 to-violet-600 flex items-center justify-center text-white shadow-md shadow-indigo-500/20 shrink-0">
+                                    <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z"/>
+                                    </svg>
+                                </div>
+                                <div>
+                                    <h1 className="text-base sm:text-lg font-bold bg-gradient-to-r from-indigo-500 to-violet-500 bg-clip-text text-transparent">
+                                        {t.appTitle}
+                                    </h1>
+                                    <p className={`text-[11px] sm:text-xs font-medium hidden sm:block ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>{t.appSubtitle}</p>
+                                </div>
+                            </div>
+
+                            <div className="flex items-center gap-2 sm:gap-3">
+                                <nav className="flex items-center gap-1.5">
+                                    <button
+                                        onClick={() => setActiveTab('generator')}
+                                        className={`px-3 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all cursor-pointer ${activeTab === 'generator' ? (darkMode ? 'bg-indigo-950/60 text-indigo-400 border border-indigo-800/50' : 'bg-indigo-50 text-indigo-700 shadow-xs') : (darkMode ? 'text-slate-300 hover:bg-slate-800' : 'text-slate-600 hover:bg-slate-100')}`}
+                                    >
+                                        {t.tabStudio}
+                                    </button>
+                                    <button
+                                        onClick={() => setActiveTab('settings')}
+                                        className={`px-3 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all cursor-pointer ${activeTab === 'settings' ? (darkMode ? 'bg-indigo-950/60 text-indigo-400 border border-indigo-800/50' : 'bg-indigo-50 text-indigo-700 shadow-xs') : (darkMode ? 'text-slate-300 hover:bg-slate-800' : 'text-slate-600 hover:bg-slate-100')}`}
+                                    >
+                                        {t.tabSettings}
+                                    </button>
+                                </nav>
+
+                                {/* Language Switcher */}
+                                <div
+                                    className={`flex items-center p-1 rounded-xl border ${darkMode ? 'bg-slate-800 border-slate-700' : 'bg-slate-100 border-slate-200'}`}
+                                    title={t.langTooltip}
+                                >
+                                    <button
+                                        onClick={() => setLang('id')}
+                                        className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${lang === 'id' ? 'bg-indigo-600 text-white shadow-xs' : (darkMode ? 'text-slate-400 hover:text-slate-200' : 'text-slate-600 hover:text-slate-900')}`}
+                                    >
+                                        ID
+                                    </button>
+                                    <button
+                                        onClick={() => setLang('en')}
+                                        className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${lang === 'en' ? 'bg-indigo-600 text-white shadow-xs' : (darkMode ? 'text-slate-400 hover:text-slate-200' : 'text-slate-600 hover:text-slate-900')}`}
+                                    >
+                                        EN
+                                    </button>
+                                </div>
+
+                                {/* Dark Mode Toggle */}
+                                <button
+                                    onClick={() => setDarkMode(!darkMode)}
+                                    className={`p-2 rounded-xl border transition-colors cursor-pointer ${darkMode ? 'bg-slate-800 border-slate-700 text-amber-400 hover:bg-slate-700' : 'bg-slate-100 border-slate-200 text-slate-700 hover:bg-slate-200'}`}
+                                    title={t.darkModeTooltip}
+                                >
+                                    {darkMode ? (
+                                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"/></svg>
+                                    ) : (
+                                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"/></svg>
+                                    )}
+                                </button>
+                            </div>
+                        </div>
+                    </header>
+
+                    {/* Main Content Area */}
+                    <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+                        {activeTab === 'settings' ? (
+                            <div className={`max-w-3xl mx-auto rounded-2xl shadow-xs border p-6 sm:p-8 transition-colors ${darkMode ? 'bg-slate-900 border-slate-800 text-slate-200' : 'bg-white border-slate-200 text-slate-800'}`}>
+                                <h2 className="text-xl font-bold mb-3">{t.settingsTitle}</h2>
+                                <p className={`text-sm mb-6 leading-relaxed ${darkMode ? 'text-slate-400' : 'text-slate-600'}`}>
+                                    {t.settingsDesc}
+                                </p>
+
+                                <div className="space-y-4">
+                                    <div className={`p-4 rounded-xl border ${darkMode ? 'bg-slate-800/60 border-slate-700' : 'bg-slate-50 border-slate-200'}`}>
+                                        <h3 className="font-semibold text-sm mb-1">1. Ekstraksi Audio Mono + Normalisasi Suara (Browser Native)</h3>
+                                        <p className={`text-xs leading-relaxed ${darkMode ? 'text-slate-400' : 'text-slate-600'}`}>
+                                            Web Audio API mendekode trek suara asli video, menggabungkan kanal stereo ke mono secara otomatis, menormalkan rekaman bervolume pelan, dan mengonversinya menjadi WAV adaptif (16kHz / 12kHz / 8kHz) hingga 9 menit tanpa server tambahan.
+                                        </p>
+                                    </div>
+
+                                    <div className={`p-4 rounded-xl border ${darkMode ? 'bg-slate-800/60 border-slate-700' : 'bg-slate-50 border-slate-200'}`}>
+                                        <h3 className="font-semibold text-sm mb-1">2. Transkripsi Verbatim dengan Timestamp (Tahap 1 AI)</h3>
+                                        <p className={`text-xs leading-relaxed ${darkMode ? 'text-slate-400' : 'text-slate-600'}`}>
+                                            Audio dikirim langsung ke <code className={`px-1.5 py-0.5 rounded ${darkMode ? 'bg-slate-700 text-indigo-300' : 'bg-slate-200 text-indigo-700'}`}>gemini-3-flash-preview</code> dengan temperatur rendah (0.1) agar transkrip kata demi kata, angka, nama brand, istilah campuran (ID/EN/daerah), dan <em>timestamp</em> akurat sesuai ucapan asli.
+                                        </p>
+                                    </div>
+
+                                    <div className={`p-4 rounded-xl border ${darkMode ? 'bg-slate-800/60 border-slate-700' : 'bg-slate-50 border-slate-200'}`}>
+                                        <h3 className="font-semibold text-sm mb-1">3. Audio-Grounded Metadata Generation (Tahap 2 AI)</h3>
+                                        <p className={`text-xs leading-relaxed ${darkMode ? 'text-slate-400' : 'text-slate-600'}`}>
+                                            Metadata (judul, hook, bab waktu, deskripsi, hashtag, dan SEO tags) dibuat dengan hierarki fakta ketat: <strong>Transkrip Ucapan Audio</strong> sebagai sumber utama, konteks kreator sebagai pelengkap, dan <strong>8 Frame Visual</strong> sebagai konteks pendukung. Mendukung koreksi manual & sinkronisasi ulang instan!
+                                        </p>
+                                    </div>
+
+                                    <div className={`p-4 rounded-xl border ${darkMode ? 'bg-slate-800/60 border-slate-700' : 'bg-slate-50 border-slate-200'}`}>
+                                        <h3 className="font-semibold text-sm mb-1">4. Signature Character Thumbnail Studio</h3>
+                                        <p className={`text-xs leading-relaxed ${darkMode ? 'text-slate-400' : 'text-slate-600'}`}>
+                                            Model <code className={`px-1.5 py-0.5 rounded ${darkMode ? 'bg-slate-700 text-indigo-300' : 'bg-slate-200 text-indigo-700'}`}>gemini-3.1-flash-image</code> menggabungkan pose frame video pilihan dan topik ucapan asli dengan 6 karakter artistik + Canvas typography compositor.
+                                        </p>
+                                    </div>
+                                </div>
+                            </div>
+                        ) : (
+                            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8">
+                                {/* Left Column: Video Player, Audio Waveform & Context */}
+                                <div className="lg:col-span-5 space-y-6">
+                                    <div className={`rounded-2xl shadow-xs border p-5 sm:p-6 transition-colors ${darkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'}`}>
+                                        <h2 className={`text-base font-bold mb-1 ${darkMode ? 'text-slate-100' : 'text-slate-900'}`}>{t.step1Title}</h2>
+                                        <p className={`text-xs mb-4 ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>{t.step1Desc}</p>
+
+                                        <input
+                                            ref={fileInputRef}
+                                            type="file"
+                                            accept="video/*"
+                                            className="hidden"
+                                            onChange={(e) => e.target.files[0] && handleFileUpload(e.target.files[0])}
+                                        />
+
+                                        {!videoFile ? (
+                                            <div
+                                                onDragOver={(e) => e.preventDefault()}
+                                                onDrop={handleDrop}
+                                                className={`border-2 border-dashed rounded-xl p-8 text-center transition-all cursor-pointer group ${darkMode ? 'border-slate-700 bg-slate-800/40 hover:border-indigo-500' : 'border-slate-300 bg-slate-50/50 hover:border-indigo-500'}`}
+                                                onClick={() => fileInputRef.current?.click()}
+                                            >
+                                                <div className="w-12 h-12 rounded-full bg-indigo-500/10 text-indigo-500 flex items-center justify-center mx-auto mb-3 group-hover:scale-110 transition-transform">
+                                                    <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/>
+                                                    </svg>
+                                                </div>
+                                                <p className={`text-sm font-semibold mb-1 ${darkMode ? 'text-slate-200' : 'text-slate-700'}`}>{t.dropzoneTitle}</p>
+                                                <p className={`text-xs mb-3 ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>{t.dropzoneSub}</p>
+                                                <span className="inline-block px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-semibold shadow-xs hover:bg-indigo-700 transition-colors">
+                                                    {t.selectVideoBtn}
+                                                </span>
+                                            </div>
+                                        ) : (
+                                            <div className="space-y-4">
+                                                <div className="relative rounded-xl overflow-hidden bg-black shadow-md aspect-video flex items-center justify-center">
+                                                    <video
+                                                        ref={playerVideoRef}
+                                                        src={videoUrl}
+                                                        controls
+                                                        className="w-full h-full object-contain"
+                                                    />
+                                                </div>
+
+                                                <div className={`p-3 rounded-xl border text-xs space-y-1.5 ${darkMode ? 'bg-slate-800 border-slate-700' : 'bg-slate-50 border-slate-200'}`}>
+                                                    <div className="flex justify-between">
+                                                        <span className={darkMode ? 'text-slate-400' : 'text-slate-500'}>{t.fileName}:</span>
+                                                        <span className={`font-semibold truncate max-w-[190px] ${darkMode ? 'text-slate-200' : 'text-slate-800'}`}>{videoMeta.name}</span>
+                                                    </div>
+                                                    <div className="flex justify-between">
+                                                        <span className={darkMode ? 'text-slate-400' : 'text-slate-500'}>{t.fileSize}:</span>
+                                                        <span className={`font-semibold ${darkMode ? 'text-slate-200' : 'text-slate-800'}`}>{videoMeta.size}</span>
+                                                    </div>
+                                                    <div className="flex justify-between">
+                                                        <span className={darkMode ? 'text-slate-400' : 'text-slate-500'}>{t.durationRes}:</span>
+                                                        <span className={`font-semibold ${darkMode ? 'text-slate-200' : 'text-slate-800'}`}>{formatTimestamp(videoMeta.duration)} ({videoMeta.width}x{videoMeta.height})</span>
+                                                    </div>
+                                                </div>
+
+                                                {/* Indikator & Waveform Audio Referensi */}
+                                                <div className={`p-3 rounded-xl border text-xs space-y-2 ${darkMode ? 'bg-slate-800/70 border-slate-700' : 'bg-indigo-50/40 border-indigo-100'}`}>
+                                                    <div className="flex items-center justify-between gap-2">
+                                                        <span className={`font-bold flex items-center gap-1.5 ${darkMode ? 'text-slate-200' : 'text-slate-700'}`}>
+                                                            <svg className="w-4 h-4 text-indigo-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z"/>
+                                                            </svg>
+                                                            {t.audioStatusLabel}
+                                                        </span>
+                                                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                                            manualSubtitle ? 'bg-violet-500/20 text-violet-500' :
+                                                            audioInfo.status === 'ready' ? 'bg-emerald-500/15 text-emerald-500' :
+                                                            audioInfo.status === 'extracting' ? 'bg-indigo-500/20 text-indigo-400' :
+                                                            audioInfo.status === 'silent' || audioInfo.status === 'unsupported' ? 'bg-amber-500/20 text-amber-500' :
+                                                            (darkMode ? 'bg-slate-700 text-slate-300' : 'bg-slate-200 text-slate-600')
+                                                        }`}>
+                                                            {manualSubtitle ? t.audioSourceManual :
+                                                             audioInfo.status === 'ready' ? `${t.audioDetected} (${audioInfo.sampleRate / 1000}kHz • ${audioInfo.sizeMB}MB)` :
+                                                             audioInfo.status === 'extracting' ? t.audioExtracting :
+                                                             audioInfo.status === 'silent' ? t.audioSilent :
+                                                             audioInfo.status === 'unsupported' ? t.audioUnsupported :
+                                                             t.audioReady}
+                                                        </span>
+                                                    </div>
+
+                                                    {audioInfo.waveformBars && audioInfo.waveformBars.length > 0 && (
+                                                        <div className="h-8 flex items-end gap-[2px] px-1 pt-1">
+                                                            {audioInfo.waveformBars.map((h, i) => (
+                                                                <div
+                                                                    key={i}
+                                                                    style={{ height: `${h}%` }}
+                                                                    className={`flex-1 rounded-full transition-all ${audioInfo.status === 'silent' ? 'bg-amber-400/50' : 'bg-gradient-to-t from-indigo-600 to-violet-400'}`}
+                                                                />
+                                                            ))}
+                                                        </div>
+                                                    )}
+
+                                                    {audioInfo.truncated && (
+                                                        <p className="text-[10px] text-amber-500 font-medium">{t.audioTruncatedNote}</p>
+                                                    )}
+                                                </div>
+
+                                                {/* Strip 8 Frame Kunci */}
+                                                {extractedFrames.length > 0 && (
+                                                    <div className="space-y-2">
+                                                        <p className={`text-[11px] font-semibold ${darkMode ? 'text-slate-400' : 'text-slate-600'}`}>{t.extractedFramesTitle}</p>
+                                                        <div className="grid grid-cols-4 gap-1.5">
+                                                            {extractedFrames.map((frame, i) => (
+                                                                <button
+                                                                    key={i}
+                                                                    onClick={() => { setSelectedFrameIdx(i); setUseVideoFrameRef(true); seekVideoTo(frame.timestampStr); }}
+                                                                    className={`relative rounded-lg overflow-hidden aspect-video border-2 transition-all cursor-pointer ${selectedFrameIdx === i && useVideoFrameRef ? 'border-indigo-500 ring-2 ring-indigo-500/30 scale-[1.03]' : 'border-transparent opacity-75 hover:opacity-100'}`}
+                                                                    title={`Frame ${frame.timestampStr}`}
+                                                                >
+                                                                    <img src={frame.dataUrl} alt={frame.timestampStr} className="w-full h-full object-cover" />
+                                                                    <span className="absolute bottom-0 inset-x-0 bg-black/70 text-white text-[9px] font-mono text-center">
+                                                                        {frame.timestampStr}
+                                                                    </span>
+                                                                </button>
+                                                            ))}
+                                                        </div>
+                                                    </div>
+                                                )}
+
+                                                <div className="flex gap-2">
+                                                    <button
+                                                        onClick={() => fileInputRef.current?.click()}
+                                                        className={`flex-1 px-3 py-2 rounded-xl border text-xs font-semibold transition-colors cursor-pointer ${darkMode ? 'border-slate-700 text-slate-300 hover:bg-slate-800' : 'border-slate-300 text-slate-700 hover:bg-slate-100'}`}
+                                                    >
+                                                        {t.changeVideo}
+                                                    </button>
+                                                    <button
+                                                        onClick={resetAllVideo}
+                                                        className="px-3 py-2 rounded-xl bg-rose-500/10 text-rose-500 border border-rose-500/20 text-xs font-semibold hover:bg-rose-500/20 transition-colors cursor-pointer"
+                                                    >
+                                                        {t.deleteVideo}
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        )}
+                                    </div>
+
+                                    {/* Context, Optional Subtitle Upload & Analyze Card */}
+                                    {videoFile && (
+                                        <div className={`rounded-2xl shadow-xs border p-5 sm:p-6 space-y-4 transition-colors ${darkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'}`}>
+                                            <h3 className={`text-sm font-bold ${darkMode ? 'text-slate-100' : 'text-slate-900'}`}>{t.step2Title}</h3>
+
+                                            <div>
+                                                <label className={`block text-xs font-semibold mb-1.5 ${darkMode ? 'text-slate-300' : 'text-slate-700'}`}>{t.platformLabel}</label>
+                                                <div className="grid grid-cols-2 gap-2">
+                                                    {['YouTube Video', 'Shorts / Reels / TikTok', 'Instagram / Facebook', 'Edukasi / Tutorial'].map(plat => (
+                                                        <button
+                                                            key={plat}
+                                                            onClick={() => setTargetPlatform(plat)}
+                                                            className={`px-3 py-2 rounded-xl border text-xs font-semibold text-left transition-all cursor-pointer ${targetPlatform === plat ? 'border-indigo-600 bg-indigo-600/10 text-indigo-500' : (darkMode ? 'border-slate-700 text-slate-400 hover:border-slate-600' : 'border-slate-200 text-slate-600 hover:border-slate-300')}`}
+                                                        >
+                                                            {plat}
+                                                        </button>
+                                                    ))}
+                                                </div>
+                                            </div>
+
+                                            <div>
+                                                <label className={`block text-xs font-semibold mb-1.5 ${darkMode ? 'text-slate-300' : 'text-slate-700'}`}>{t.extraContextLabel}</label>
+                                                <input
+                                                    type="text"
+                                                    value={extraContext}
+                                                    onChange={(e) => setExtraContext(e.target.value)}
+                                                    placeholder={t.extraContextPlaceholder}
+                                                    className={`w-full px-3 py-2.5 rounded-xl border text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/30 ${darkMode ? 'bg-slate-800 border-slate-700 text-slate-200 placeholder:text-slate-500' : 'bg-slate-50 border-slate-200 text-slate-800 placeholder:text-slate-400'}`}
+                                                />
+                                            </div>
+
+                                            {/* Optional Reference Subtitle/Transcript Upload */}
+                                            <div>
+                                                <label className={`block text-xs font-semibold mb-1.5 ${darkMode ? 'text-slate-300' : 'text-slate-700'}`}>{t.optionalTranscriptLabel}</label>
+                                                <input
+                                                    ref={subtitleInputRef}
+                                                    type="file"
+                                                    accept=".srt,.vtt,.txt"
+                                                    className="hidden"
+                                                    onChange={(e) => e.target.files[0] && handleSubtitleUpload(e.target.files[0])}
+                                                />
+                                                {!manualSubtitle ? (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => subtitleInputRef.current?.click()}
+                                                        className={`w-full py-2 px-3 rounded-xl border border-dashed text-xs font-semibold transition-colors flex items-center justify-center gap-2 cursor-pointer ${darkMode ? 'border-slate-700 bg-slate-800/40 text-slate-300 hover:border-indigo-500' : 'border-slate-300 bg-slate-50 text-slate-600 hover:border-indigo-500'}`}
+                                                    >
+                                                        <svg className="w-4 h-4 text-indigo-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+                                                        </svg>
+                                                        {t.uploadSubtitleBtn}
+                                                    </button>
+                                                ) : (
+                                                    <div className={`p-2.5 rounded-xl border flex items-center justify-between gap-2 text-xs ${darkMode ? 'bg-violet-950/30 border-violet-800/50 text-violet-200' : 'bg-violet-50 border-violet-200 text-violet-800'}`}>
+                                                        <div className="min-w-0">
+                                                            <div className="font-bold truncate">{manualSubtitle.name}</div>
+                                                            <div className="text-[10px] opacity-80">{t.subtitleLoadedHint}</div>
+                                                        </div>
+                                                        <button
+                                                            onClick={() => { setManualSubtitle(null); if (subtitleInputRef.current) subtitleInputRef.current.value = ''; }}
+                                                            className="px-2 py-1 rounded-lg bg-rose-500/15 text-rose-500 text-[10px] font-bold shrink-0 cursor-pointer hover:bg-rose-500/25"
+                                                        >
+                                                            {t.clearSubtitleBtn}
+                                                        </button>
+                                                    </div>
+                                                )}
+                                            </div>
+
+                                            <button
+                                                disabled={isAnalyzing}
+                                                onClick={handleAnalyzeAndGenerate}
+                                                className="w-full py-3.5 px-4 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white font-semibold text-xs sm:text-sm shadow-md shadow-indigo-500/20 hover:from-indigo-700 hover:to-violet-700 transition-all disabled:opacity-50 flex items-center justify-center gap-2 cursor-pointer"
+                                            >
+                                                {isAnalyzing ? (
+                                                    <>
+                                                        <svg className="animate-spin -ml-1 mr-2 h-4 w-4 text-white" fill="none" viewBox="0 0 24 24">
+                                                            <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                                                            <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                                                        </svg>
+                                                        <span>{t.analyzingBtn}</span>
+                                                    </>
+                                                ) : (
+                                                    <>
+                                                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z"/>
+                                                        </svg>
+                                                        <span>{t.analyzeBtn}</span>
+                                                    </>
+                                                )}
+                                            </button>
+                                            {(isAnalyzing || isResyncing) && (
+                                                <p className="text-xs text-indigo-400 font-medium text-center animate-pulse-subtle">
+                                                    {analysisProgress}
+                                                </p>
+                                            )}
+                                        </div>
+                                    )}
+                                </div>
+
+                                {/* Right Column: Results Dashboard */}
+                                <div className="lg:col-span-7 space-y-6">
+                                    <div className={`rounded-2xl shadow-xs border p-5 sm:p-6 min-h-[650px] flex flex-col transition-colors ${darkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'}`}>
+                                        <div className={`flex flex-wrap items-center justify-between gap-3 border-b pb-4 mb-6 ${darkMode ? 'border-slate-800' : 'border-slate-200'}`}>
+                                            <div className="flex flex-wrap items-center gap-2">
+                                                <h2 className={`text-base font-bold ${darkMode ? 'text-slate-100' : 'text-slate-900'}`}>{t.resultsHeader}</h2>
+                                                {analysisResult && (
+                                                    <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${
+                                                        metadataSourceMode === 'audio' ? 'bg-emerald-500/15 text-emerald-500 border-emerald-500/30' :
+                                                        metadataSourceMode === 'manual' ? 'bg-violet-500/15 text-violet-500 border-violet-500/30' :
+                                                        'bg-amber-500/15 text-amber-500 border-amber-500/30'
+                                                    }`}>
+                                                        {metadataSourceMode === 'audio' ? `✓ ${t.badgeAudioSynced}` :
+                                                         metadataSourceMode === 'manual' ? `✓ ${t.badgeManualSynced}` :
+                                                         `! ${t.badgeVisualOnly}`}
+                                                    </span>
+                                                )}
+                                            </div>
+
+                                            {analysisResult && (
+                                                <div className={`flex flex-wrap items-center gap-1 p-1 rounded-xl border ${darkMode ? 'bg-slate-800 border-slate-700' : 'bg-slate-100 border-transparent'}`}>
+                                                    <button
+                                                        onClick={() => setActiveSubTab('metadata')}
+                                                        className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${activeSubTab === 'metadata' ? (darkMode ? 'bg-indigo-900 text-indigo-200 shadow-xs' : 'bg-white text-indigo-700 shadow-xs') : (darkMode ? 'text-slate-400 hover:text-slate-200' : 'text-slate-600 hover:text-slate-900')}`}
+                                                    >
+                                                        {t.subTabMetadata}
+                                                    </button>
+                                                    <button
+                                                        onClick={() => setActiveSubTab('transcript')}
+                                                        className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer flex items-center gap-1 ${activeSubTab === 'transcript' ? (darkMode ? 'bg-indigo-900 text-indigo-200 shadow-xs' : 'bg-white text-indigo-700 shadow-xs') : (darkMode ? 'text-slate-400 hover:text-slate-200' : 'text-slate-600 hover:text-slate-900')}`}
+                                                    >
+                                                        <span>{t.subTabTranscript}</span>
+                                                        {parsedPreviewSegments.length > 0 && (
+                                                            <span className="text-[10px] px-1.5 py-0 rounded-full bg-indigo-500/20 text-indigo-500 font-mono">
+                                                                {parsedPreviewSegments.length}
+                                                            </span>
+                                                        )}
+                                                    </button>
+                                                    <button
+                                                        onClick={() => setActiveSubTab('thumbnail')}
+                                                        className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${activeSubTab === 'thumbnail' ? (darkMode ? 'bg-indigo-900 text-indigo-200 shadow-xs' : 'bg-white text-indigo-700 shadow-xs') : (darkMode ? 'text-slate-400 hover:text-slate-200' : 'text-slate-600 hover:text-slate-900')}`}
+                                                    >
+                                                        {t.subTabThumbnail}
+                                                    </button>
+                                                    <button
+                                                        onClick={() => setActiveSubTab('export')}
+                                                        className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${activeSubTab === 'export' ? (darkMode ? 'bg-indigo-900 text-indigo-200 shadow-xs' : 'bg-white text-indigo-700 shadow-xs') : (darkMode ? 'text-slate-400 hover:text-slate-200' : 'text-slate-600 hover:text-slate-900')}`}
+                                                    >
+                                                        {t.subTabExport}
+                                                    </button>
+                                                </div>
+                                            )}
+                                        </div>
+
+                                        {!analysisResult ? (
+                                            <div className="flex-1 flex flex-col items-center justify-center text-center p-8 sm:p-12 text-slate-500">
+                                                <div className={`w-16 h-16 rounded-2xl flex items-center justify-center mb-4 ${darkMode ? 'bg-slate-800 text-indigo-400' : 'bg-indigo-50 text-indigo-500'}`}>
+                                                    <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z"/>
+                                                    </svg>
+                                                </div>
+                                                <h3 className={`text-sm font-semibold mb-1.5 ${darkMode ? 'text-slate-300' : 'text-slate-700'}`}>{t.emptyTitle}</h3>
+                                                <p className="text-xs text-slate-500 max-w-md leading-relaxed">{t.emptyDesc}</p>
+                                            </div>
+                                        ) : (
+                                            <div className="flex-1 space-y-6">
+                                                {/* Metadata Tab */}
+                                                {activeSubTab === 'metadata' && (
+                                                    <div className="space-y-6">
+                                                        {/* Spoken Facts Grounding Proof */}
+                                                        {analysisResult.audioGroundingPoints && analysisResult.audioGroundingPoints.length > 0 && (
+                                                            <div className={`rounded-xl p-4 border ${darkMode ? 'bg-emerald-950/20 border-emerald-800/50' : 'bg-emerald-50/60 border-emerald-200'}`}>
+                                                                <div className="flex items-center justify-between gap-2 mb-2">
+                                                                    <h3 className={`text-[11px] font-bold uppercase tracking-wider flex items-center gap-1.5 ${darkMode ? 'text-emerald-400' : 'text-emerald-700'}`}>
+                                                                        <span>✓</span> {t.groundingTitle}
+                                                                    </h3>
+                                                                    <button
+                                                                        onClick={() => setActiveSubTab('transcript')}
+                                                                        className={`text-[11px] font-semibold hover:underline cursor-pointer ${darkMode ? 'text-emerald-300' : 'text-emerald-700'}`}
+                                                                    >
+                                                                        {t.subTabTranscript} →
+                                                                    </button>
+                                                                </div>
+                                                                <ul className={`text-xs space-y-1 list-disc list-inside ${darkMode ? 'text-slate-300' : 'text-slate-700'}`}>
+                                                                    {analysisResult.audioGroundingPoints.map((pt, idx) => (
+                                                                        <li key={idx} className="leading-snug">{pt}</li>
+                                                                    ))}
+                                                                </ul>
+                                                            </div>
+                                                        )}
+
+                                                        {/* Summary & Context Card */}
+                                                        <div className={`rounded-xl p-4 border ${darkMode ? 'bg-slate-800/60 border-slate-700' : 'bg-slate-50 border-slate-200'}`}>
+                                                            <h3 className={`text-xs font-bold uppercase tracking-wider mb-1.5 ${darkMode ? 'text-slate-300' : 'text-slate-700'}`}>{t.summaryTitle}</h3>
+                                                            <p className={`text-xs leading-relaxed ${darkMode ? 'text-slate-300' : 'text-slate-600'}`}>{analysisResult.summary}</p>
+                                                            <div className="mt-3 flex flex-wrap gap-2 text-[11px]">
+                                                                <span className={`px-2.5 py-1 rounded-lg font-medium border ${darkMode ? 'bg-indigo-950/60 border-indigo-900 text-indigo-300' : 'bg-indigo-50 border-indigo-100 text-indigo-700'}`}>
+                                                                    {t.toneLabel}: {analysisResult.mood}
+                                                                </span>
+                                                                <span className={`px-2.5 py-1 rounded-lg font-medium border ${darkMode ? 'bg-violet-950/60 border-violet-900 text-violet-300' : 'bg-violet-50 border-violet-100 text-violet-700'}`}>
+                                                                    {t.subjectLabel}: {analysisResult.subjects}
+                                                                </span>
+                                                                {analysisResult.targetAudience && (
+                                                                    <span className={`px-2.5 py-1 rounded-lg font-medium border ${darkMode ? 'bg-emerald-950/60 border-emerald-900 text-emerald-300' : 'bg-emerald-50 border-emerald-100 text-emerald-700'}`}>
+                                                                        {t.audienceLabel}: {analysisResult.targetAudience}
+                                                                    </span>
+                                                                )}
+                                                            </div>
+                                                        </div>
+
+                                                        {/* Spoken-Grounded Hook */}
+                                                        {analysisResult.hookLine && (
+                                                            <div className={`rounded-xl p-4 border flex items-start justify-between gap-3 ${darkMode ? 'bg-amber-950/20 border-amber-800/50' : 'bg-amber-50/70 border-amber-200'}`}>
+                                                                <div>
+                                                                    <span className={`text-[11px] font-bold uppercase tracking-wider block mb-1 ${darkMode ? 'text-amber-400' : 'text-amber-700'}`}>
+                                                                        ⚡ {t.hookTitle}
+                                                                    </span>
+                                                                    <p className={`text-xs font-semibold italic ${darkMode ? 'text-slate-200' : 'text-slate-800'}`}>
+                                                                        "{analysisResult.hookLine}"
+                                                                    </p>
+                                                                </div>
+                                                                <button
+                                                                    onClick={() => copyToClipboard(analysisResult.hookLine, 'Hook')}
+                                                                    className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold shrink-0 cursor-pointer ${darkMode ? 'bg-amber-900/50 text-amber-200 hover:bg-amber-900' : 'bg-amber-100 text-amber-800 hover:bg-amber-200'}`}
+                                                                >
+                                                                    {t.copyBtn}
+                                                                </button>
+                                                            </div>
+                                                        )}
+
+                                                        {/* 5 Audio-Matched Titles */}
+                                                        <div className="space-y-3">
+                                                            <div className="flex items-center justify-between">
+                                                                <h3 className={`text-sm font-bold ${darkMode ? 'text-slate-100' : 'text-slate-900'}`}>{t.titlesHeader}</h3>
+                                                                <span className="text-xs text-slate-500">{t.titlesSub}</span>
+                                                            </div>
+                                                            <div className="space-y-2">
+                                                                {analysisResult.titles.map((item, idx) => (
+                                                                    <div key={idx} className={`p-3 rounded-xl border flex items-center justify-between gap-3 transition-all ${selectedTitleIdx === idx ? (darkMode ? 'border-indigo-600 bg-indigo-950/40 shadow-xs' : 'border-indigo-600 bg-indigo-50/40 shadow-xs') : (darkMode ? 'border-slate-800 bg-slate-800/40 hover:border-slate-700' : 'border-slate-200 bg-white hover:border-slate-300')}`}>
+                                                                        <div className="flex items-center gap-3 flex-1 min-w-0">
+                                                                            <span className={`w-6 h-6 rounded-lg shrink-0 flex items-center justify-center text-xs font-bold ${selectedTitleIdx === idx ? 'bg-indigo-600 text-white' : (darkMode ? 'bg-slate-700 text-slate-300' : 'bg-slate-100 text-slate-600')}`}>
+                                                                                {idx + 1}
+                                                                            </span>
+                                                                            <div className="flex-1 min-w-0">
+                                                                                <span className={`inline-block text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded mb-0.5 ${darkMode ? 'bg-slate-700 text-indigo-300' : 'bg-slate-100 text-indigo-600'}`}>
+                                                                                    {item.angle}
+                                                                                </span>
+                                                                                <input
+                                                                                    type="text"
+                                                                                    value={item.text}
+                                                                                    onChange={(e) => {
+                                                                                        const newTitles = [...analysisResult.titles];
+                                                                                        newTitles[idx] = { ...item, text: e.target.value };
+                                                                                        setAnalysisResult({ ...analysisResult, titles: newTitles });
+                                                                                    }}
+                                                                                    className={`w-full bg-transparent text-xs font-semibold focus:outline-none ${darkMode ? 'text-slate-200' : 'text-slate-800'}`}
+                                                                                />
+                                                                            </div>
+                                                                        </div>
+                                                                        <div className="flex items-center gap-1.5 shrink-0">
+                                                                            <button
+                                                                                onClick={() => { setSelectedTitleIdx(idx); showToast(t.toastTitleSelected); }}
+                                                                                className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer ${selectedTitleIdx === idx ? 'bg-indigo-600 text-white' : (darkMode ? 'bg-slate-700 text-slate-300 hover:bg-slate-600' : 'bg-slate-100 text-slate-700 hover:bg-slate-200')}`}
+                                                                            >
+                                                                                {selectedTitleIdx === idx ? t.mainBadge : t.selectBadge}
+                                                                            </button>
+                                                                            <button
+                                                                                onClick={() => copyToClipboard(item.text, 'Title')}
+                                                                                className={`p-1.5 rounded-lg transition-colors cursor-pointer ${darkMode ? 'bg-slate-700 text-slate-300 hover:bg-slate-600' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}
+                                                                                title={t.copyBtn}
+                                                                            >
+                                                                                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+                                                                            </button>
+                                                                        </div>
+                                                                    </div>
+                                                                ))}
+                                                            </div>
+                                                        </div>
+
+                                                        {/* Click-to-seek Auto Video Chapters */}
+                                                        {analysisResult.chapters && analysisResult.chapters.length > 0 && (
+                                                            <div className="space-y-2">
+                                                                <div className="flex items-center justify-between">
+                                                                    <h3 className={`text-sm font-bold ${darkMode ? 'text-slate-100' : 'text-slate-900'}`}>{t.chaptersTitle}</h3>
+                                                                    <button
+                                                                        onClick={() => copyToClipboard(getFormattedChapters(), 'Timestamps')}
+                                                                        className="text-xs text-indigo-400 font-semibold hover:underline cursor-pointer"
+                                                                    >
+                                                                        {t.copyChapters}
+                                                                    </button>
+                                                                </div>
+                                                                <div className={`p-3 rounded-xl border space-y-1.5 ${darkMode ? 'bg-slate-800/40 border-slate-700' : 'bg-slate-50 border-slate-200'}`}>
+                                                                    {analysisResult.chapters.map((chap, cIdx) => (
+                                                                        <div key={cIdx} className="flex items-center gap-2.5 text-xs">
+                                                                            <button
+                                                                                onClick={() => seekVideoTo(chap.timestamp)}
+                                                                                className="font-mono font-bold text-indigo-500 bg-indigo-500/10 hover:bg-indigo-500/20 px-2 py-0.5 rounded-md cursor-pointer transition-colors"
+                                                                                title={`Play from ${chap.timestamp}`}
+                                                                            >
+                                                                                ▶ {chap.timestamp}
+                                                                            </button>
+                                                                            <span className={darkMode ? 'text-slate-300' : 'text-slate-700'}>{chap.title}</span>
+                                                                        </div>
+                                                                    ))}
+                                                                </div>
+                                                            </div>
+                                                        )}
+
+                                                        {/* Description */}
+                                                        <div className="space-y-2">
+                                                            <div className="flex items-center justify-between">
+                                                                <h3 className={`text-sm font-bold ${darkMode ? 'text-slate-100' : 'text-slate-900'}`}>{t.descHeader}</h3>
+                                                                <button
+                                                                    onClick={() => copyToClipboard(analysisResult.description, 'Description')}
+                                                                    className="text-xs text-indigo-400 font-semibold hover:underline flex items-center gap-1 cursor-pointer"
+                                                                >
+                                                                    {t.copyDesc}
+                                                                </button>
+                                                            </div>
+                                                            <textarea
+                                                                rows="5"
+                                                                value={analysisResult.description}
+                                                                onChange={(e) => setAnalysisResult({ ...analysisResult, description: e.target.value })}
+                                                                className={`w-full p-3 rounded-xl border text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/20 leading-relaxed ${darkMode ? 'bg-slate-800 border-slate-700 text-slate-200' : 'bg-white border-slate-200 text-slate-800'}`}
+                                                            />
+                                                        </div>
+
+                                                        {/* Hashtags & SEO Tags */}
+                                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                                            <div className="space-y-2">
+                                                                <div className="flex items-center justify-between">
+                                                                    <h3 className={`text-xs font-bold uppercase tracking-wider ${darkMode ? 'text-slate-300' : 'text-slate-700'}`}>{t.hashtagsHeader}</h3>
+                                                                    <button
+                                                                        onClick={() => copyToClipboard(analysisResult.hashtags.join(' '), 'Hashtags')}
+                                                                        className="text-xs text-indigo-400 font-semibold hover:underline cursor-pointer"
+                                                                    >
+                                                                        {t.copyHashtags}
+                                                                    </button>
+                                                                </div>
+                                                                <div className="flex flex-wrap gap-1.5">
+                                                                    {analysisResult.hashtags.map((tag, idx) => (
+                                                                        <span key={idx} className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border ${darkMode ? 'bg-slate-800 border-slate-700 text-indigo-300' : 'bg-indigo-50/60 border-indigo-100 text-indigo-700'}`}>
+                                                                            {tag}
+                                                                        </span>
+                                                                    ))}
+                                                                </div>
+                                                            </div>
+
+                                                            {analysisResult.seoTags && (
+                                                                <div className="space-y-2">
+                                                                    <div className="flex items-center justify-between">
+                                                                        <h3 className={`text-xs font-bold uppercase tracking-wider ${darkMode ? 'text-slate-300' : 'text-slate-700'}`}>{t.seoTagsHeader}</h3>
+                                                                        <button
+                                                                            onClick={() => copyToClipboard(analysisResult.seoTags.join(', '), 'SEO Tags')}
+                                                                            className="text-xs text-indigo-400 font-semibold hover:underline cursor-pointer"
+                                                                        >
+                                                                            {t.copySeoTags}
+                                                                        </button>
+                                                                    </div>
+                                                                    <div className={`p-2.5 rounded-xl border text-[11px] leading-relaxed ${darkMode ? 'bg-slate-800/60 border-slate-700 text-slate-300' : 'bg-slate-50 border-slate-200 text-slate-600'}`}>
+                                                                        {analysisResult.seoTags.join(', ')}
+                                                                    </div>
+                                                                </div>
+                                                            )}
+                                                        </div>
+                                                    </div>
+                                                )}
+
+                                                {/* NEW: Audio Transcript Tab */}
+                                                {activeSubTab === 'transcript' && (
+                                                    <div className="space-y-5">
+                                                        <div>
+                                                            <h3 className={`text-sm font-bold ${darkMode ? 'text-slate-100' : 'text-slate-900'}`}>{t.transcriptHeader}</h3>
+                                                            <p className={`text-xs mt-0.5 ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>{t.transcriptSub}</p>
+                                                        </div>
+
+                                                        {/* Audio Metadata Pills */}
+                                                        {transcriptData && (
+                                                            <div className="flex flex-wrap gap-2 text-[11px]">
+                                                                <span className={`px-2.5 py-1 rounded-lg font-semibold border ${darkMode ? 'bg-indigo-950/50 border-indigo-800/60 text-indigo-300' : 'bg-indigo-50 border-indigo-100 text-indigo-700'}`}>
+                                                                    {t.detectedLangLabel}: {transcriptData.detectedLanguage || '-'}
+                                                                </span>
+                                                                <span className={`px-2.5 py-1 rounded-lg font-semibold border ${darkMode ? 'bg-slate-800 border-slate-700 text-slate-300' : 'bg-slate-100 border-slate-200 text-slate-700'}`}>
+                                                                    {t.audioModeLabel}: {getAudioModeLabel(transcriptData.audioMode)}
+                                                                </span>
+                                                                {transcriptData.speechConfidence && (
+                                                                    <span className={`px-2.5 py-1 rounded-lg font-semibold border uppercase ${darkMode ? 'bg-emerald-950/40 border-emerald-800/60 text-emerald-300' : 'bg-emerald-50 border-emerald-200 text-emerald-700'}`}>
+                                                                        {t.confidenceLabel}: {transcriptData.speechConfidence}
+                                                                    </span>
+                                                                )}
+                                                            </div>
+                                                        )}
+
+                                                        {/* Spoken Entities & Key Quotes */}
+                                                        {(transcriptData?.spokenEntities?.length > 0 || transcriptData?.keyQuotes?.length > 0) && (
+                                                            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                                                                {transcriptData?.spokenEntities?.length > 0 && (
+                                                                    <div className={`p-3 rounded-xl border ${darkMode ? 'bg-slate-800/50 border-slate-700' : 'bg-slate-50 border-slate-200'}`}>
+                                                                        <h4 className={`text-[10px] font-bold uppercase tracking-wider mb-1.5 ${darkMode ? 'text-slate-400' : 'text-slate-600'}`}>{t.spokenEntitiesLabel}</h4>
+                                                                        <div className="flex flex-wrap gap-1">
+                                                                            {transcriptData.spokenEntities.map((ent, idx) => (
+                                                                                <span key={idx} className={`px-2 py-0.5 rounded-md text-[11px] font-semibold ${darkMode ? 'bg-slate-700 text-indigo-300' : 'bg-white border border-slate-200 text-indigo-700'}`}>
+                                                                                    {ent}
+                                                                                </span>
+                                                                            ))}
+                                                                        </div>
+                                                                    </div>
+                                                                )}
+                                                                {transcriptData?.keyQuotes?.length > 0 && (
+                                                                    <div className={`p-3 rounded-xl border ${darkMode ? 'bg-slate-800/50 border-slate-700' : 'bg-slate-50 border-slate-200'}`}>
+                                                                        <h4 className={`text-[10px] font-bold uppercase tracking-wider mb-1.5 ${darkMode ? 'text-slate-400' : 'text-slate-600'}`}>{t.keyQuotesLabel}</h4>
+                                                                        <ul className={`text-[11px] italic space-y-1 ${darkMode ? 'text-slate-300' : 'text-slate-700'}`}>
+                                                                            {transcriptData.keyQuotes.map((q, idx) => (
+                                                                                <li key={idx}>"{q}"</li>
+                                                                            ))}
+                                                                        </ul>
+                                                                    </div>
+                                                                )}
+                                                            </div>
+                                                        )}
+
+                                                        {/* Clickable Timestamped Transcript Timeline */}
+                                                        {parsedPreviewSegments.length > 0 && (
+                                                            <div className={`max-h-48 overflow-y-auto p-3 rounded-xl border space-y-2 ${darkMode ? 'bg-slate-800/40 border-slate-700' : 'bg-slate-50 border-slate-200'}`}>
+                                                                {parsedPreviewSegments.map((seg, i) => (
+                                                                    <div key={i} className="flex items-start gap-2.5 text-xs">
+                                                                        <button
+                                                                            onClick={() => seekVideoTo(seg.start)}
+                                                                            className="font-mono font-bold text-[11px] text-indigo-500 bg-indigo-500/10 hover:bg-indigo-500/20 px-2 py-0.5 rounded shrink-0 cursor-pointer transition-colors"
+                                                                            title={`Jump to ${seg.start}`}
+                                                                        >
+                                                                            ▶ {seg.start}
+                                                                        </button>
+                                                                        <p className={`leading-relaxed ${darkMode ? 'text-slate-200' : 'text-slate-700'}`}>{seg.text}</p>
+                                                                    </div>
+                                                                ))}
+                                                            </div>
+                                                        )}
+
+                                                        {/* Editable Transcript Textarea */}
+                                                        <div className="space-y-1.5">
+                                                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                                                <label className={`text-xs font-bold ${darkMode ? 'text-slate-300' : 'text-slate-700'}`}>{t.editTranscriptLabel}</label>
+                                                                <div className="flex items-center gap-2 text-[11px]">
+                                                                    <button onClick={() => copyToClipboard(editableTranscript, 'Transcript')} className="text-indigo-400 font-semibold hover:underline cursor-pointer">{t.copyTranscriptBtn}</button>
+                                                                    <button onClick={downloadTranscriptTxt} className="text-indigo-400 font-semibold hover:underline cursor-pointer">{t.downloadTxtTranscriptBtn}</button>
+                                                                    <button onClick={downloadTranscriptSrt} className="text-indigo-400 font-semibold hover:underline cursor-pointer">{t.downloadSrtTranscriptBtn}</button>
+                                                                </div>
+                                                            </div>
+                                                            <textarea
+                                                                rows="7"
+                                                                value={editableTranscript}
+                                                                onChange={(e) => setEditableTranscript(e.target.value)}
+                                                                placeholder={t.editTranscriptHint}
+                                                                className={`w-full p-3 rounded-xl border font-mono text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/25 leading-relaxed ${darkMode ? 'bg-slate-800 border-slate-700 text-slate-200' : 'bg-white border-slate-200 text-slate-800'}`}
+                                                            />
+                                                            <p className="text-[11px] text-slate-500">{t.editTranscriptHint}</p>
+                                                        </div>
+
+                                                        <div className="flex flex-wrap gap-3">
+                                                            <button
+                                                                onClick={handleResyncFromTranscript}
+                                                                disabled={isResyncing || !editableTranscript.trim()}
+                                                                className="flex-1 py-3 px-4 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 text-white font-semibold text-xs hover:from-emerald-700 hover:to-teal-700 transition-colors disabled:opacity-50 cursor-pointer flex items-center justify-center gap-2"
+                                                            >
+                                                                {isResyncing ? t.resyncingBtn : `↻ ${t.resyncMetaBtn}`}
+                                                            </button>
+                                                            <button
+                                                                onClick={handleRetranscribeAudio}
+                                                                disabled={isRetranscribing || !videoFile}
+                                                                className={`px-4 py-3 rounded-xl font-semibold text-xs border transition-colors disabled:opacity-50 cursor-pointer ${darkMode ? 'bg-slate-800 border-slate-700 text-slate-200 hover:bg-slate-700' : 'bg-slate-100 border-slate-200 text-slate-700 hover:bg-slate-200'}`}
+                                                            >
+                                                                {isRetranscribing ? t.retranscribingBtn : t.retranscribeBtn}
+                                                            </button>
+                                                        </div>
+                                                    </div>
+                                                )}
+
+                                                {/* Signature Thumbnail Tab */}
+                                                {activeSubTab === 'thumbnail' && (
+                                                    <div className="space-y-6">
+                                                        <div className="flex flex-wrap items-center justify-between gap-2">
+                                                            <h3 className={`text-sm font-bold ${darkMode ? 'text-slate-100' : 'text-slate-900'}`}>{t.thumbStudioTitle}</h3>
+                                                            <div className="flex items-center gap-2">
+                                                                <button
+                                                                    onClick={() => setThumbnailAspectRatio('16:9')}
+                                                                    className={`px-3 py-1 rounded-lg text-xs font-semibold cursor-pointer ${thumbnailAspectRatio === '16:9' ? 'bg-indigo-600 text-white' : (darkMode ? 'bg-slate-800 text-slate-400' : 'bg-slate-100 text-slate-600')}`}
+                                                                >
+                                                                    16:9 (YouTube)
+                                                                </button>
+                                                                <button
+                                                                    onClick={() => setThumbnailAspectRatio('9:16')}
+                                                                    className={`px-3 py-1 rounded-lg text-xs font-semibold cursor-pointer ${thumbnailAspectRatio === '9:16' ? 'bg-indigo-600 text-white' : (darkMode ? 'bg-slate-800 text-slate-400' : 'bg-slate-100 text-slate-600')}`}
+                                                                >
+                                                                    9:16 (Reels/TikTok)
+                                                                </button>
+                                                            </div>
+                                                        </div>
+
+                                                        <div className={`relative mx-auto rounded-2xl overflow-hidden bg-slate-950 shadow-xl border border-slate-800 flex items-center justify-center ${thumbnailAspectRatio === '16:9' ? 'w-full aspect-video max-w-xl' : 'w-64 aspect-[9/16]'}`}>
+                                                            {isGeneratingThumb ? (
+                                                                <div className="flex flex-col items-center gap-2 text-white p-4 text-center">
+                                                                    <svg className="animate-spin h-8 w-8 text-indigo-400" fill="none" viewBox="0 0 24 24">
+                                                                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                                                                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                                                                    </svg>
+                                                                    <span className="text-xs font-medium text-slate-300">{t.renderingThumb}</span>
+                                                                </div>
+                                                            ) : thumbnailUrl ? (
+                                                                <>
+                                                                    <img src={thumbnailUrl} alt="Thumbnail AI" className="w-full h-full object-cover" />
+                                                                    {thumbnailTextOverlay && thumbnailTextOverlay.trim() !== '' && (
+                                                                        <div
+                                                                            style={{
+                                                                                backgroundColor: currentOverlayTheme.bg,
+                                                                                color: currentOverlayTheme.text,
+                                                                                borderColor: currentOverlayTheme.border
+                                                                            }}
+                                                                            className={`absolute inset-x-5 px-4 py-2.5 rounded-xl font-black uppercase tracking-wide text-center text-sm sm:text-base shadow-2xl border-2 transition-all ${
+                                                                                overlayPosition === 'top' ? 'top-4' :
+                                                                                overlayPosition === 'center' ? 'top-1/2 -translate-y-1/2' :
+                                                                                'bottom-4'
+                                                                            }`}
+                                                                        >
+                                                                            {thumbnailTextOverlay}
+                                                                        </div>
+                                                                    )}
+                                                                </>
+                                                            ) : (
+                                                                <span className="text-xs text-slate-500">No thumbnail generated yet</span>
+                                                            )}
+                                                        </div>
+
+                                                        <div className="space-y-2">
+                                                            <label className={`block text-xs font-bold ${darkMode ? 'text-slate-300' : 'text-slate-700'}`}>{t.thumbStyleLabel}</label>
+                                                            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5">
+                                                                {THUMBNAIL_STYLES.map((style) => {
+                                                                    const isSelected = thumbnailStyle === style.id;
+                                                                    return (
+                                                                        <button
+                                                                            key={style.id}
+                                                                            onClick={() => setThumbnailStyle(style.id)}
+                                                                            className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${isSelected ? (darkMode ? 'border-indigo-500 bg-indigo-950/50 ring-1 ring-indigo-500' : 'border-indigo-600 bg-indigo-50/70 ring-1 ring-indigo-600') : (darkMode ? 'border-slate-800 bg-slate-800/40 hover:border-slate-700' : 'border-slate-200 bg-white hover:border-slate-300')}`}
+                                                                        >
+                                                                            <div className={`text-xs font-bold mb-0.5 ${isSelected ? 'text-indigo-500' : (darkMode ? 'text-slate-200' : 'text-slate-800')}`}>
+                                                                                {lang === 'id' ? style.nameId : style.nameEn}
+                                                                            </div>
+                                                                            <p className="text-[10px] text-slate-500 leading-snug">
+                                                                                {lang === 'id' ? style.descId : style.descEn}
+                                                                            </p>
+                                                                        </button>
+                                                                    );
+                                                                })}
+                                                            </div>
+                                                        </div>
+
+                                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                                            <div>
+                                                                <label className={`block text-xs font-bold mb-1.5 ${darkMode ? 'text-slate-300' : 'text-slate-700'}`}>{t.thumbRefFrameLabel}</label>
+                                                                <div className="flex gap-2">
+                                                                    <button
+                                                                        onClick={() => setUseVideoFrameRef(true)}
+                                                                        className={`flex-1 py-2 px-2.5 rounded-xl border text-[11px] font-semibold cursor-pointer ${useVideoFrameRef ? 'border-indigo-600 bg-indigo-600/10 text-indigo-500' : (darkMode ? 'border-slate-700 text-slate-400' : 'border-slate-200 text-slate-600')}`}
+                                                                    >
+                                                                        {t.useFrameRef} (#{selectedFrameIdx + 1})
+                                                                    </button>
+                                                                    <button
+                                                                        onClick={() => setUseVideoFrameRef(false)}
+                                                                        className={`flex-1 py-2 px-2.5 rounded-xl border text-[11px] font-semibold cursor-pointer ${!useVideoFrameRef ? 'border-indigo-600 bg-indigo-600/10 text-indigo-500' : (darkMode ? 'border-slate-700 text-slate-400' : 'border-slate-200 text-slate-600')}`}
+                                                                    >
+                                                                        {t.noFrameRef}
+                                                                    </button>
+                                                                </div>
+                                                            </div>
+
+                                                            <div>
+                                                                <label className={`block text-xs font-bold mb-1.5 ${darkMode ? 'text-slate-300' : 'text-slate-700'}`}>{t.thumbOverlayPos} & {t.thumbOverlayTheme}</label>
+                                                                <div className="flex items-center gap-2">
+                                                                    <select
+                                                                        value={overlayPosition}
+                                                                        onChange={(e) => setOverlayPosition(e.target.value)}
+                                                                        className={`px-2.5 py-2 rounded-xl border text-xs font-semibold focus:outline-none ${darkMode ? 'bg-slate-800 border-slate-700 text-slate-200' : 'bg-white border-slate-200 text-slate-700'}`}
+                                                                    >
+                                                                        <option value="bottom">{t.posBottom}</option>
+                                                                        <option value="top">{t.posTop}</option>
+                                                                        <option value="center">{t.posCenter}</option>
+                                                                    </select>
+                                                                    <div className="flex items-center gap-1.5">
+                                                                        {OVERLAY_THEMES.map(th => (
+                                                                            <button
+                                                                                key={th.id}
+                                                                                onClick={() => setOverlayThemeId(th.id)}
+                                                                                style={{ backgroundColor: th.bg, borderColor: th.border }}
+                                                                                className={`w-7 h-7 rounded-lg border-2 flex items-center justify-center text-[10px] font-black cursor-pointer transition-transform ${overlayThemeId === th.id ? 'scale-110 ring-2 ring-indigo-500' : 'opacity-75 hover:opacity-100'}`}
+                                                                                title={th.name}
+                                                                            >
+                                                                                <span style={{ color: th.text }}>A</span>
+                                                                            </button>
+                                                                        ))}
+                                                                    </div>
+                                                                </div>
+                                                            </div>
+                                                        </div>
+
+                                                        <div className="space-y-3">
+                                                            <div>
+                                                                <label className={`block text-xs font-bold mb-1 ${darkMode ? 'text-slate-300' : 'text-slate-700'}`}>{t.thumbOverlayLabel}</label>
+                                                                <input
+                                                                    type="text"
+                                                                    placeholder={t.thumbOverlayPlaceholder}
+                                                                    value={thumbnailTextOverlay}
+                                                                    onChange={(e) => setThumbnailTextOverlay(e.target.value)}
+                                                                    className={`w-full p-2.5 rounded-xl border text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500/25 ${darkMode ? 'bg-slate-800 border-slate-700 text-slate-200' : 'bg-white border-slate-200 text-slate-800'}`}
+                                                                />
+                                                            </div>
+
+                                                            <div>
+                                                                <label className={`block text-xs font-bold mb-1 ${darkMode ? 'text-slate-300' : 'text-slate-700'}`}>{t.thumbPromptLabel}</label>
+                                                                <textarea
+                                                                    rows="2"
+                                                                    value={thumbnailPrompt}
+                                                                    onChange={(e) => setThumbnailPrompt(e.target.value)}
+                                                                    className={`w-full p-3 rounded-xl border text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/25 ${darkMode ? 'bg-slate-800 border-slate-700 text-slate-200' : 'bg-white border-slate-200 text-slate-800'}`}
+                                                                />
+                                                            </div>
+
+                                                            <div className="flex flex-wrap gap-3">
+                                                                <button
+                                                                    onClick={() => generateAIThumbnail(
+                                                                        thumbnailPrompt,
+                                                                        useVideoFrameRef ? (extractedFrames[selectedFrameIdx]?.dataUrl || extractedFrames[0]?.dataUrl) : null,
+                                                                        thumbnailStyle
+                                                                    )}
+                                                                    disabled={isGeneratingThumb}
+                                                                    className="flex-1 py-3 px-4 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white font-semibold text-xs hover:from-indigo-700 hover:to-violet-700 transition-colors shadow-xs flex items-center justify-center gap-2 cursor-pointer"
+                                                                >
+                                                                    {t.regenThumbBtn}
+                                                                </button>
+                                                                {thumbnailUrl && (
+                                                                    <button
+                                                                        onClick={downloadThumbnailImage}
+                                                                        className={`px-4 py-3 rounded-xl font-semibold text-xs transition-colors cursor-pointer ${darkMode ? 'bg-slate-800 text-slate-200 hover:bg-slate-700 border border-slate-700' : 'bg-slate-900 text-white hover:bg-slate-800'}`}
+                                                                    >
+                                                                        {t.downloadThumbBtn}
+                                                                    </button>
+                                                                )}
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                )}
+
+                                                {/* Export Tab */}
+                                                {activeSubTab === 'export' && (
+                                                    <div className="space-y-6">
+                                                        <div className={`p-4 rounded-xl border space-y-1.5 ${darkMode ? 'bg-slate-800/60 border-slate-700' : 'bg-slate-50 border-slate-200'}`}>
+                                                            <h3 className={`text-sm font-bold ${darkMode ? 'text-slate-100' : 'text-slate-900'}`}>{t.exportIntroTitle}</h3>
+                                                            <p className={`text-xs ${darkMode ? 'text-slate-400' : 'text-slate-600'}`}>{t.exportIntroDesc}</p>
+                                                        </div>
+
+                                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                                            <button
+                                                                onClick={() => copyToClipboard(
+                                                                    `${analysisResult.titles[selectedTitleIdx]?.text}\n\n${analysisResult.description}\n\nChapters:\n${getFormattedChapters()}\n\n${analysisResult.hashtags.join(' ')}`,
+                                                                    'Metadata'
+                                                                )}
+                                                                className={`p-4 rounded-xl border text-left transition-all group cursor-pointer ${darkMode ? 'bg-slate-800/40 border-slate-700 hover:border-indigo-500' : 'bg-white border-slate-200 hover:border-indigo-500'}`}
+                                                            >
+                                                                <div className={`font-bold text-sm mb-1 group-hover:text-indigo-400 ${darkMode ? 'text-slate-100' : 'text-slate-900'}`}>{t.copyAllTitle}</div>
+                                                                <p className="text-xs text-slate-500">{t.copyAllDesc}</p>
+                                                            </button>
+
+                                                            <button
+                                                                onClick={downloadTextFile}
+                                                                className={`p-4 rounded-xl border text-left transition-all group cursor-pointer ${darkMode ? 'bg-slate-800/40 border-slate-700 hover:border-indigo-500' : 'bg-white border-slate-200 hover:border-indigo-500'}`}
+                                                            >
+                                                                <div className={`font-bold text-sm mb-1 group-hover:text-indigo-400 ${darkMode ? 'text-slate-100' : 'text-slate-900'}`}>{t.downloadTxtTitle}</div>
+                                                                <p className="text-xs text-slate-500">{t.downloadTxtDesc}</p>
+                                                            </button>
+
+                                                            {editableTranscript.trim() && (
+                                                                <button
+                                                                    onClick={downloadTranscriptSrt}
+                                                                    className={`p-4 rounded-xl border text-left transition-all group cursor-pointer ${darkMode ? 'bg-slate-800/40 border-slate-700 hover:border-indigo-500' : 'bg-white border-slate-200 hover:border-indigo-500'}`}
+                                                                >
+                                                                    <div className={`font-bold text-sm mb-1 group-hover:text-indigo-400 ${darkMode ? 'text-slate-100' : 'text-slate-900'}`}>{t.downloadSrtTitle}</div>
+                                                                    <p className="text-xs text-slate-500">{t.downloadSrtDesc}</p>
+                                                                </button>
+                                                            )}
+
+                                                            <button
+                                                                onClick={downloadJsonFile}
+                                                                className={`p-4 rounded-xl border text-left transition-all group cursor-pointer ${darkMode ? 'bg-slate-800/40 border-slate-700 hover:border-indigo-500' : 'bg-white border-slate-200 hover:border-indigo-500'}`}
+                                                            >
+                                                                <div className={`font-bold text-sm mb-1 group-hover:text-indigo-400 ${darkMode ? 'text-slate-100' : 'text-slate-900'}`}>{t.downloadJsonTitle}</div>
+                                                                <p className="text-xs text-slate-500">{t.downloadJsonDesc}</p>
+                                                            </button>
+
+                                                            {thumbnailUrl && (
+                                                                <button
+                                                                    onClick={downloadThumbnailImage}
+                                                                    className={`p-4 rounded-xl border text-left transition-all group cursor-pointer sm:col-span-2 ${darkMode ? 'bg-slate-800/40 border-slate-700 hover:border-indigo-500' : 'bg-white border-slate-200 hover:border-indigo-500'}`}
+                                                                >
+                                                                    <div className={`font-bold text-sm mb-1 group-hover:text-indigo-400 ${darkMode ? 'text-slate-100' : 'text-slate-900'}`}>{t.downloadPngTitle}</div>
+                                                                    <p className="text-xs text-slate-500">{t.downloadPngDesc}</p>
+                                                                </button>
+                                                            )}
+                                                        </div>
+                                                    </div>
+                                                )}
+                                            </div>
+                                        )}
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+                    </main>
+
+                    <footer className={`border-t mt-12 py-6 text-center text-xs transition-colors ${darkMode ? 'bg-slate-900 border-slate-800 text-slate-500' : 'bg-white border-slate-200 text-slate-500'}`}>
+                        <p>{t.footerText}</p>
+                    </footer>
+                </div>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
